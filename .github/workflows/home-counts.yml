@@ -1,0 +1,35 @@
+name: Build Spotify Home counts
+on:
+  push:
+    paths:
+      - "Diagnostics/HomeCounts/**"
+      - ".github/workflows/home-counts.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    env:
+      THEOS: ${{ github.workspace }}/theos-roothide
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: brew install ldid-procursus make dpkg
+      - name: Checkout RootHide Theos
+        uses: actions/checkout@v4
+        with:
+          repository: roothide/theos
+          path: theos-roothide
+          submodules: recursive
+      - name: Install SDK
+        run: "$THEOS/bin/install-sdk iPhoneOS16.5"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build standalone diagnostic
+        run: gmake -C Diagnostics/HomeCounts package FINALPACKAGE=1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Spotify-Home-counts
+          path: Diagnostics/HomeCounts/packages/*.deb
+          if-no-files-found: error

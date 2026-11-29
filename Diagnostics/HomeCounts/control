@@ -1,0 +1,9 @@
+Package: com.tillman109.spotifyhomecounts
+Name: Spotify Home Counts
+Version: 0.1.0
+Architecture: iphoneos-arm64e
+Description: Read-only Spotify CarPlay Home row-count diagnostics.
+Maintainer: CarPlay26 Project
+Author: CarPlay26 Project
+Section: Tweaks
+Depends: firmware (>= 16.0), mobilesubstrate
