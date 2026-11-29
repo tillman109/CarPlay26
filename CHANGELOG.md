@@ -1,3 +1,7 @@
+# CarPlay26 v0.2.89 — Native restricted Spotify Home list
+
+- Removes custom artwork rows, height updates and touch handling when the vehicle limits Spotify Home
+
 # CarPlay26 v0.2.88 — Active call appearance
 
 - Adds a frosted caller card and a shared glass tray behind the CarPlay call controls
