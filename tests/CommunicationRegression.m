@@ -2,6 +2,8 @@
 // content owned by the cell rather than contentView. No actual contacts are used.
 #import "../CommunicationUI.h"
 #import <assert.h>
+#import "../SpotifyReference.h"
+#import <QuartzCore/QuartzCore.h>
 #define T9_ROUTING_TEST 1
 #import "../T9Compatibility/T9CarPlaySupport.m"
 
@@ -118,9 +120,26 @@ static void CheckKeypad(void) {
     assert(nativeEvents==8 && handsetEvents==4);
 }
 
+static void CheckSpotifyAppearance(void) {
+    UIView *canvas = CP26ReferenceCanvas();
+    CAGradientLayer *field = (CAGradientLayer *)canvas.layer.sublayers.firstObject;
+    for (NSNumber *mode in @[@(UIUserInterfaceStyleLight), @(UIUserInterfaceStyleDark), @(UIUserInterfaceStyleLight)]) {
+        canvas.overrideUserInterfaceStyle = mode.integerValue;
+        [canvas setNeedsLayout];
+        [canvas layoutIfNeeded];
+        assert(field.colors.count == 3);
+        for (id color in field.colors) {
+            UIColor *stop = [UIColor colorWithCGColor:(__bridge CGColorRef)color];
+            CGFloat red = 0;
+            assert([stop getRed:&red green:NULL blue:NULL alpha:NULL]);
+            assert(mode.integerValue == UIUserInterfaceStyleLight ? red > .8 : red < .2);
+        }
+    }
+}
+
 int main(void) {
     @autoreleasepool {
-        CheckConversation(); CheckContact(); CheckKeypad();
+        CheckConversation(); CheckContact(); CheckKeypad(); CheckSpotifyAppearance();
         puts("Passed conversation layout, cell reuse, native contact configuration and handset/CarPlay keypad routing");
     }
     return 0;

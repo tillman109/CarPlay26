@@ -31,16 +31,16 @@ static NSHashTable<UITableView *> *tables;
         _cover=[UIImageView new]; _accessory=[UIImageView new]; _playing=[UIImageView new];
         _cover.contentMode=UIViewContentModeScaleAspectFill; _cover.clipsToBounds=YES;
         _accessory.contentMode=_playing.contentMode=UIViewContentModeScaleAspectFit;
-        _accessory.tintColor=_playing.tintColor=[UIColor colorWithWhite:1 alpha:.61];
+        _accessory.tintColor=_playing.tintColor=[UIColor.labelColor colorWithAlphaComponent:.61];
         _title=[UILabel new]; _detail=[UILabel new]; _separator=[UIView new];
         _explicitMark=[UILabel new]; _explicitMark.text=@"E"; _explicitMark.textAlignment=NSTextAlignmentCenter;
-        _explicitMark.backgroundColor=[UIColor colorWithWhite:1 alpha:.58]; _explicitMark.textColor=[UIColor colorWithWhite:.17 alpha:1];
+        _explicitMark.backgroundColor=[UIColor.labelColor colorWithAlphaComponent:.58]; _explicitMark.textColor=UIColor.systemBackgroundColor;
         _explicitMark.clipsToBounds=YES;
         _progressTrack=[UIView new]; _progressFill=[UIView new];
-        _progressTrack.backgroundColor=[UIColor colorWithWhite:1 alpha:.23]; _progressFill.backgroundColor=UIColor.whiteColor;
+        _progressTrack.backgroundColor=[UIColor.labelColor colorWithAlphaComponent:.23]; _progressFill.backgroundColor=UIColor.labelColor;
         _progressTrack.clipsToBounds=YES; [_progressTrack addSubview:_progressFill];
-        _title.textColor=UIColor.whiteColor; _detail.textColor=[UIColor colorWithWhite:1 alpha:.68];
-        _separator.backgroundColor=[UIColor colorWithWhite:1 alpha:.18];
+        _title.textColor=UIColor.labelColor; _detail.textColor=[UIColor.labelColor colorWithAlphaComponent:.68];
+        _separator.backgroundColor=[UIColor.labelColor colorWithAlphaComponent:.18];
         for (UIView *view in @[_cover,_title,_detail,_accessory,_playing,_explicitMark,_separator,_progressTrack]) [self addSubview:view];
         _playing.image=[UIImage systemImageNamed:@"waveform"];
     }
@@ -73,8 +73,8 @@ static NSHashTable<UITableView *> *tables;
     _progressFill.frame=CGRectMake(0,0,progressWidth*_progress,1.4*u);
     _separator.frame=CGRectMake(textX,h-.6*u,MAX(0,w-textX),.6*u);
     BOOL active=_cell.highlighted || _cell.selected || _cell.focused;
-    self.backgroundColor=_homeCategory ? [UIColor colorWithWhite:1 alpha:active ? .28 : .16] :
-        (active ? [UIColor colorWithWhite:1 alpha:.15] : UIColor.clearColor);
+    self.backgroundColor=_homeCategory ? [UIColor.labelColor colorWithAlphaComponent:active ? .28 : .16] :
+        (active ? [UIColor.labelColor colorWithAlphaComponent:.15] : UIColor.clearColor);
 }
 @end
 
@@ -106,7 +106,7 @@ static void ClearNativeRow(UITableViewCell *cell) {
     }
     UIBackgroundConfiguration *bg=[UIBackgroundConfiguration clearConfiguration];
     bg.backgroundColor=(cell.isFocused || cell.isSelected || cell.isHighlighted) ?
-        [UIColor colorWithWhite:1 alpha:.15] : UIColor.clearColor;
+        [UIColor.labelColor colorWithAlphaComponent:.15] : UIColor.clearColor;
     if (![cell.backgroundConfiguration isEqual:bg]) cell.backgroundConfiguration=bg;
     cell.opaque=NO;
     if (![cell.backgroundColor isEqual:UIColor.clearColor]) cell.backgroundColor=UIColor.clearColor;
@@ -221,6 +221,7 @@ static void RestoreTable(UITableView *table) {
     for (UITableViewHeaderFooterView *header in s.headers.keyEnumerator) {
         id old=[s.headers objectForKey:header]; header.backgroundConfiguration=old==NSNull.null ? nil : old;
     }
+    CP26SpotifyAppearance(table,NO);
     HeaderInset(s,0);
     [s.geometry restore];
     if (table.backgroundView==s.canvas) table.backgroundView=s.originalBackground;
@@ -269,6 +270,7 @@ void CP26UpdateBrowseTable(UITableView *table, NSUInteger tab, BOOL compactHeade
         }
     }
     s.applying=YES; s.tab=tab;
+    CP26SpotifyAppearance(table,YES);
     UIWindow *window=table.window;
     CGFloat w=window.bounds.size.width, u=w/400;
     if (table.backgroundView!=s.canvas) table.backgroundView=s.canvas;
@@ -341,7 +343,7 @@ void CP26UpdateBrowseTable(UITableView *table, NSUInteger tab, BOOL compactHeade
                 if (![s.assistantBackgrounds objectForKey:cell])
                     [s.assistantBackgrounds setObject:(id)cell.backgroundConfiguration ?: NSNull.null forKey:cell];
                 UIBackgroundConfiguration *bg=[UIBackgroundConfiguration clearConfiguration];
-                bg.backgroundColor=[UIColor colorWithWhite:1 alpha:.13]; bg.cornerRadius=16*u;
+                bg.backgroundColor=[UIColor.labelColor colorWithAlphaComponent:.13]; bg.cornerRadius=16*u;
                 if (![cell.backgroundConfiguration isEqual:bg]) cell.backgroundConfiguration=bg;
             } else { RestoreAssistant(s,cell); if (tab==CP26BrowseDetail) ClearNativeRow(cell); }
         }

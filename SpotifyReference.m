@@ -5,10 +5,38 @@
 #import "CommunicationAppearance.h"
 #import <notify.h>
 
+#import "AppearanceRelay.h"
+
+// Only surfaces owned or temporarily styled by the Spotify presentation
+// participate. UIKit re-resolves their semantic colours on a trait change.
+static NSMapTable<UIView *, NSNumber *> *appearanceRoots;
+void CP26SpotifyAppearance(UIView *view, BOOL enabled) {
+    if (!view) return;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        appearanceRoots = [NSMapTable weakToStrongObjectsMapTable];
+        int token;
+        notify_register_dispatch(CP26_APPEARANCE_STATE, &token, dispatch_get_main_queue(), ^(int ignored) {
+            UIUserInterfaceStyle style = CP26HandsetStyle();
+            for (UIView *root in appearanceRoots.keyEnumerator.allObjects) {
+                if (root.overrideUserInterfaceStyle != style) root.overrideUserInterfaceStyle = style;
+            }
+        });
+    });
+    NSNumber *before = [appearanceRoots objectForKey:view];
+    if (enabled && !before) {
+        [appearanceRoots setObject:@(view.overrideUserInterfaceStyle) forKey:view];
+        view.overrideUserInterfaceStyle = CP26HandsetStyle();
+    } else if (!enabled && before) {
+        [appearanceRoots removeObjectForKey:view];
+        view.overrideUserInterfaceStyle = before.integerValue;
+    }
+}
+
 @interface CP26ReferenceBackdrop : UIView
 @property(nonatomic,strong) CAGradientLayer *field;
 @property(nonatomic) UIUserInterfaceStyle appliedStyle;
-@property(nonatomic) int notificationToken;
+
 @end
 @implementation CP26ReferenceBackdrop
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -16,18 +44,18 @@
         self.userInteractionEnabled = NO;
         self.accessibilityElementsHidden = YES;
         self.clipsToBounds = YES;
-        _notificationToken = NOTIFY_TOKEN_INVALID;
         _field = [CAGradientLayer layer];
         _field.startPoint = CGPointMake(0, 0);
         _field.endPoint = CGPointMake(1, 1);
         [self.layer addSublayer:_field];
+        CP26SpotifyAppearance(self, YES);
         [self refreshAppearance];
     }
     return self;
 }
 - (void)refreshAppearance {
-    UIUserInterfaceStyle style = CP26HandsetStyle();
-    if (_appliedStyle == style) return;
+    UIUserInterfaceStyle style = self.traitCollection.userInterfaceStyle;
+    if (_appliedStyle == style && _field.colors.count) return;
     _appliedStyle = style;
     BOOL dark = style == UIUserInterfaceStyleDark;
     UIColor *top = dark ? [UIColor colorWithRed:.105 green:.11 blue:.12 alpha:1]
@@ -43,20 +71,8 @@
 }
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    if (_notificationToken != NOTIFY_TOKEN_INVALID) {
-        notify_cancel(_notificationToken);
-        _notificationToken = NOTIFY_TOKEN_INVALID;
-    }
-    if (self.window) {
-        __weak CP26ReferenceBackdrop *weakSelf = self;
-        notify_register_dispatch("AppleInterfaceStyleChangedNotification", &_notificationToken,
-            dispatch_get_main_queue(), ^(int token) { [weakSelf refreshAppearance]; });
-        [self refreshAppearance];
-        [self setNeedsLayout];
-    }
-}
-- (void)dealloc {
-    if (_notificationToken != NOTIFY_TOKEN_INVALID) notify_cancel(_notificationToken);
+    [self refreshAppearance];
+    [self setNeedsLayout];
 }
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     [super traitCollectionDidChange:previous];
@@ -105,7 +121,7 @@ void CP26GlassPill(UIView *view, CGFloat radius) {
     UIVisualEffectView *effect = objc_getAssociatedObject(view,&glassKey);
     if (!effect) {
         effect = [[UIVisualEffectView alloc] initWithEffect:
-            [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+            [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial]];
         effect.userInteractionEnabled = NO; effect.accessibilityElementsHidden = YES;
         effect.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         effect.clipsToBounds = YES;

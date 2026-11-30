@@ -144,7 +144,7 @@ static void StyleQueue(CP26Header *s, UIButton *button, CGFloat unit) {
         s.nativeActionGlass=glass;
         [button addSubview:glass];
         UILabel *caption=[UILabel new];
-        caption.textColor=UIColor.whiteColor; caption.textAlignment=NSTextAlignmentCenter;
+        caption.textColor=UIColor.labelColor; caption.textAlignment=NSTextAlignmentCenter;
         caption.adjustsFontSizeToFitWidth=YES; caption.minimumScaleFactor=.8;
         [glass addSubview:caption]; s.queueCaption=caption;
     }
@@ -159,6 +159,7 @@ static void StyleQueue(CP26Header *s, UIButton *button, CGFloat unit) {
 }
 static void Detach(CP26Header *s) {
     if (!s) return;
+    CP26SpotifyAppearance(s.bar,NO);
     RestoreNativeAction(s);
     CP26RemoveMiniPlayer(s.bar);
     RestoreUnused(s,nil);
@@ -171,9 +172,9 @@ static void Detach(CP26Header *s) {
     objc_setAssociatedObject(s.bar,&headerKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 static UIButton *HeaderButton(CP26Header *s, SEL action, UIView **glass) {
-    UIButton *b=[UIButton buttonWithType:UIButtonTypeCustom]; b.tintColor=UIColor.whiteColor;
-    b.backgroundColor=UIColor.clearColor; b.opaque=NO; b.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
-    [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    UIButton *b=[UIButton buttonWithType:UIButtonTypeCustom]; b.tintColor=UIColor.labelColor;
+    b.backgroundColor=UIColor.clearColor; b.opaque=NO;
+    [b setTitleColor:UIColor.labelColor forState:UIControlStateNormal];
     UIView *fill=[UIView new]; fill.userInteractionEnabled=NO;
     [b insertSubview:fill atIndex:0]; *glass=fill;
     [b addTarget:s action:action forControlEvents:UIControlEventPrimaryActionTriggered];
@@ -209,7 +210,7 @@ void CP26LayoutHeader(UINavigationBar *bar) {
         ButtonSize(s.back,s.backGlass,CGRectMake(0,0,33*u,33*u),2.5*u,3*u);
         CGFloat side=14*u;
         if (!s.chevron) {
-            CAShapeLayer *mark=[CAShapeLayer layer]; mark.fillColor=nil; mark.strokeColor=UIColor.whiteColor.CGColor;
+            CAShapeLayer *mark=[CAShapeLayer layer]; mark.fillColor=nil; mark.strokeColor=UIColor.labelColor.CGColor;
             mark.lineCap=kCALineCapRound; mark.lineJoin=kCALineJoinRound; mark.zPosition=1;
             [s.back.layer addSublayer:mark]; s.chevron=mark;
         }
@@ -221,6 +222,7 @@ void CP26LayoutHeader(UINavigationBar *bar) {
             [CATransaction begin]; [CATransaction setDisableActions:YES];
             s.chevron.frame=markFrame; s.chevron.lineWidth=2*u; s.chevron.path=path.CGPath; [CATransaction commit];
         }
+        s.chevron.strokeColor=[UIColor.labelColor resolvedColorWithTraitCollection:s.back.traitCollection].CGColor;
         s.back.accessibilityLabel=s.nativeBack.accessibilityLabel ?: s.left.accessibilityLabel ?: @"Back";
         Suppress(s,left,keep);
     }
@@ -279,9 +281,9 @@ void CP26SetHeader(UIViewController *vc, BOOL player, BOOL enabled) {
     }
     if (s && s.owner!=vc) { Detach(s); s=nil; }
     if (!s) {
-        s=[CP26Header new]; s.owner=vc; s.bar=bar; s.player=player; s.suppressed=[NSMapTable weakToStrongObjectsMapTable];
+        s=[CP26Header new]; s.owner=vc; s.bar=bar; CP26SpotifyAppearance(bar,YES); s.player=player; s.suppressed=[NSMapTable weakToStrongObjectsMapTable];
         s.menuTitle=[UILabel new]; s.menuTitle.hidden=YES; s.menuTitle.userInteractionEnabled=NO;
-        s.menuTitle.textColor=UIColor.whiteColor; s.menuTitle.textAlignment=NSTextAlignmentCenter;
+        s.menuTitle.textColor=UIColor.labelColor; s.menuTitle.textAlignment=NSTextAlignmentCenter;
         s.menuTitle.lineBreakMode=NSLineBreakByTruncatingTail;
         s.menuTitle.accessibilityTraits=UIAccessibilityTraitHeader;
         [bar addSubview:s.menuTitle];

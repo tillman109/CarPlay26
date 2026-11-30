@@ -842,6 +842,7 @@ static BOOL ApplyDock(UIWindow *w, NSHashTable<UIView *> *keep, NSHashTable<UIVi
     UIUserInterfaceStyle native = root.traitCollection.userInterfaceStyle;
     if (native == UIUserInterfaceStyleUnspecified) native = w.traitCollection.userInterfaceStyle;
     UIUserInterfaceStyle theme = useHandsetDockMaterial ? CP26HandsetStyle() : Theme(native);
+    if (theme == UIUserInterfaceStyleUnspecified) theme = native;
     if (theme == UIUserInterfaceStyleUnspecified) return NO;
     CGRect frame = useExistingDockLayout && BottomDock(w.bounds) ? CompactDockRect(root.bounds) : root.bounds;
     if (!ValidRect(frame)) return NO;

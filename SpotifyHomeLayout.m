@@ -719,9 +719,9 @@ static NSArray<CP26HomeEntry *> *Entries(CPListImageRowItem *row, UITableViewCel
         _cover.contentMode = UIViewContentModeScaleAspectFill;
         _cover.clipsToBounds = YES;
         _caption = [UILabel new];
-        _caption.textColor = UIColor.whiteColor;
+        _caption.textColor = UIColor.labelColor;
         _byline = [UILabel new];
-        _byline.textColor = [UIColor colorWithWhite:1 alpha:.72];
+        _byline.textColor = [UIColor.labelColor colorWithAlphaComponent:.72];
         for (UIView *v in @[_cover,_caption,_byline]) {
             v.userInteractionEnabled = NO; v.isAccessibilityElement = NO;
             [self addSubview:v];
@@ -734,10 +734,10 @@ static NSArray<CP26HomeEntry *> *Entries(CPListImageRowItem *row, UITableViewCel
 - (BOOL)canBecomeFocused { return self.enabled; }
 - (void)paint {
     BOOL focused = self.isFocused || self.isHighlighted;
-    self.backgroundColor = focused ? [UIColor colorWithWhite:1 alpha:.30] :
-        (self.shortcut ? [UIColor colorWithWhite:1 alpha:.148] : UIColor.clearColor);
+    self.backgroundColor = focused ? [UIColor.labelColor colorWithAlphaComponent:.30] :
+        (self.shortcut ? [UIColor.labelColor colorWithAlphaComponent:.148] : UIColor.clearColor);
     self.layer.borderWidth = self.isFocused ? 1.5 : 0;
-    self.layer.borderColor = UIColor.whiteColor.CGColor;
+    self.layer.borderColor = UIColor.labelColor.CGColor;
     self.alpha = self.enabled ? 1 : .48;
 }
 - (void)setHighlighted:(BOOL)highlighted { [super setHighlighted:highlighted]; [self paint]; }
@@ -778,11 +778,11 @@ static NSArray<CP26HomeEntry *> *Entries(CPListImageRowItem *row, UITableViewCel
         _alphaBefore = [NSMapTable weakToStrongObjectsMapTable];
         _heading = [UIButton buttonWithType:UIButtonTypeCustom];
         _heading.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-        _headingText = [UILabel new]; _headingText.textColor = UIColor.whiteColor;
+        _headingText = [UILabel new]; _headingText.textColor = UIColor.labelColor;
         _headingText.isAccessibilityElement = NO;
         _chevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
         _chevron.contentMode = UIViewContentModeScaleAspectFit;
-        _chevron.tintColor = [UIColor colorWithWhite:1 alpha:.75];
+        _chevron.tintColor = [UIColor.labelColor colorWithAlphaComponent:.75];
         [_heading addSubview:_headingText]; [_heading addSubview:_chevron];
         [_heading addTarget:self action:@selector(openHeading) forControlEvents:UIControlEventPrimaryActionTriggered];
         [self addSubview:_heading];

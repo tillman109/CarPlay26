@@ -149,8 +149,7 @@ static NSString *HostTrack(id<CP26MediaModel> snapshot) {
 - (UIButton *)button:(NSString *)label action:(SEL)action {
     UIButton *button=[UIButton buttonWithType:UIButtonTypeCustom];
     button.backgroundColor=UIColor.clearColor; button.opaque=NO;
-    button.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
-    button.tintColor=UIColor.whiteColor;
+    button.tintColor=UIColor.labelColor;
     button.accessibilityLabel=label;
     [button addTarget:self action:action forControlEvents:UIControlEventPrimaryActionTriggered];
     [self addSubview:button];
@@ -174,9 +173,9 @@ static NSString *HostTrack(id<CP26MediaModel> snapshot) {
         _tickerMask.locations=@[@0,@.07,@.93,@1];
         _captionClip.layer.mask=_tickerMask;
         _captionTrack=[UIView new]; _captionTrack.userInteractionEnabled=NO;
-        _caption=[UILabel new]; _caption.textColor=UIColor.whiteColor;
+        _caption=[UILabel new]; _caption.textColor=UIColor.labelColor;
         _caption.lineBreakMode=NSLineBreakByClipping; _caption.numberOfLines=1;
-        _captionRepeat=[UILabel new]; _captionRepeat.textColor=UIColor.whiteColor;
+        _captionRepeat=[UILabel new]; _captionRepeat.textColor=UIColor.labelColor;
         _captionRepeat.lineBreakMode=NSLineBreakByClipping; _captionRepeat.numberOfLines=1;
         [_captionTrack addSubview:_caption]; [_captionTrack addSubview:_captionRepeat];
         [_captionClip addSubview:_captionTrack];

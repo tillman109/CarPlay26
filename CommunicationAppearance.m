@@ -2,35 +2,19 @@
 #import <QuartzCore/QuartzCore.h>
 #import <dlfcn.h>
 
-@protocol CP26CurrentInterfaceStyle <NSObject>
-- (UIUserInterfaceStyle)userInterfaceStyle;
-@end
-@interface UIApplication (CP26SystemStyle)
-- (UIUserInterfaceStyle)_systemUserInterfaceStyle;
-@end
+#import "AppearanceRelay.h"
+#import <notify.h>
 
 UIUserInterfaceStyle CP26HandsetStyle(void) {
-    // UIKitServices exposes the resolved device style, including a scheduled transition.
-    static id<CP26CurrentInterfaceStyle> value;
+    static int token = NOTIFY_TOKEN_INVALID;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ value = [NSClassFromString(@"UISCurrentUserInterfaceStyleValue") new]; });
-    UIUserInterfaceStyle style = UIUserInterfaceStyleUnspecified;
-    if ([value respondsToSelector:@selector(userInterfaceStyle)]) style = value.userInterfaceStyle;
-    if (style != UIUserInterfaceStyleLight && style != UIUserInterfaceStyleDark) {
-        UIApplication *app = UIApplication.sharedApplication;
-        if ([app respondsToSelector:@selector(_systemUserInterfaceStyle)]) style = app._systemUserInterfaceStyle;
-    }
-    if (style != UIUserInterfaceStyleDark && style != UIUserInterfaceStyleLight) {
-        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-            if ([scene isKindOfClass:UIWindowScene.class] && [scene.session.role isEqualToString:UIWindowSceneSessionRoleApplication]) {
-                style = ((UIWindowScene *)scene).screen.traitCollection.userInterfaceStyle;
-                break;
-            }
-        }
-    }
-    static UIUserInterfaceStyle last = UIUserInterfaceStyleLight;
-    if (style == UIUserInterfaceStyleDark || style == UIUserInterfaceStyleLight) last = style;
-    return last;
+    dispatch_once(&once, ^{ notify_register_check(CP26_APPEARANCE_STATE, &token); });
+    uint64_t style = 0;
+    if (token != NOTIFY_TOKEN_INVALID && notify_get_state(token, &style) == NOTIFY_STATUS_OK &&
+        (style == UIUserInterfaceStyleLight || style == UIUserInterfaceStyleDark))
+        return (UIUserInterfaceStyle)style;
+    // Before SpringBoard has a display, allow UIKit to inherit the live scene.
+    return UIUserInterfaceStyleUnspecified;
 }
 
 @implementation CP26MaterialView {

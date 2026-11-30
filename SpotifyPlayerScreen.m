@@ -88,7 +88,7 @@ static UIView *InteractiveSeek(UIView *v) {
 }
 static UILabel *PlayerLabel(CGFloat weight) {
     UILabel *label=[UILabel new];
-    label.textAlignment=NSTextAlignmentCenter; label.textColor=UIColor.whiteColor;
+    label.textAlignment=NSTextAlignmentCenter; label.textColor=UIColor.labelColor;
     label.font=[UIFont systemFontOfSize:11 weight:weight];
     label.adjustsFontSizeToFitWidth=YES; label.minimumScaleFactor=.8; return label;
 }
@@ -141,7 +141,7 @@ static UIImage *ButtonImage(UIButton *b) {
         self.isAccessibilityElement=NO;
         _bezel=[UIView new]; _bezel.userInteractionEnabled=NO; _bezel.layer.cornerCurve=kCACornerCurveContinuous;
         _glyph=[UIImageView new]; _glyph.contentMode=UIViewContentModeScaleAspectFit;
-        _glyph.tintColor=UIColor.whiteColor;
+        _glyph.tintColor=UIColor.labelColor;
         _caption=PlayerLabel(UIFontWeightSemibold); _caption.userInteractionEnabled=NO;
         [self addSubview:_bezel]; [self addSubview:_glyph]; [self addSubview:_caption];
     }
@@ -245,18 +245,19 @@ static NSString *ClockText(double seconds, BOOL negative) {
     if ((self=[super initWithFrame:frame])) {
         self.opaque=YES; self.clipsToBounds=YES;
         self.accessibilityElementsHidden=YES; // original CarPlay controls remain the focus elements
+        CP26SpotifyAppearance(self,YES);
         _backdrop=CP26ReferenceCanvas();
         _backdrop.frame=self.bounds;
         _backdrop.autoresizingMask=UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [self addSubview:_backdrop];
         _cover=[UIImageView new]; _cover.clipsToBounds=YES; _cover.contentMode=UIViewContentModeScaleAspectFill;
         _song=PlayerLabel(UIFontWeightSemibold); _artist=PlayerLabel(UIFontWeightRegular); _album=PlayerLabel(UIFontWeightRegular);
-        _album.textColor=[UIColor colorWithWhite:1 alpha:.72];
+        _album.textColor=[UIColor.labelColor colorWithAlphaComponent:.72];
         _elapsed=PlayerLabel(UIFontWeightRegular); _remaining=PlayerLabel(UIFontWeightRegular);
         _elapsed.textAlignment=NSTextAlignmentRight; _remaining.textAlignment=NSTextAlignmentLeft;
-        _rail=[UIView new]; _rail.backgroundColor=[UIColor colorWithWhite:1 alpha:.27];
-        _fill=[UIView new]; _fill.backgroundColor=UIColor.whiteColor;
-        _thumb=[UIView new]; _thumb.backgroundColor=UIColor.whiteColor;
+        _rail=[UIView new]; _rail.backgroundColor=[UIColor.labelColor colorWithAlphaComponent:.27];
+        _fill=[UIView new]; _fill.backgroundColor=UIColor.labelColor;
+        _thumb=[UIView new]; _thumb.backgroundColor=UIColor.labelColor;
         for (UIView *v in @[_cover,_song,_artist,_album,_elapsed,_remaining,_rail,_fill,_thumb]) {
             v.userInteractionEnabled=NO; [self addSubview:v];
         }
@@ -281,7 +282,7 @@ static NSString *ClockText(double seconds, BOOL negative) {
     }
     // 'currentImage' may be original artwork supplied by the app. Render the
     // button glyph with the same monochrome treatment as the reference.
-    slot.glyph.tintColor=(mode && b.selected) ? [UIColor colorWithWhite:.13 alpha:1] : UIColor.whiteColor;
+    slot.glyph.tintColor=(mode && b.selected) ? UIColor.systemBackgroundColor : UIColor.labelColor;
     NSString *title=b.currentTitle ?: b.currentAttributedTitle.string ?: b.configuration.title;
     Label(slot.caption,image ? nil : title,slot.bounds,[UIFont systemFontOfSize:10*u weight:UIFontWeightSemibold]);
     slot.caption.textColor=slot.glyph.tintColor;
@@ -291,7 +292,7 @@ static NSString *ClockText(double seconds, BOOL negative) {
     CGFloat bw=MIN(bounds.size.width,(mode ? 33.5 : 42)*u), bh=MIN(bounds.size.height,(mode ? 21.5 : 27)*u);
     SetFrame(slot.bezel,CGRectMake((bounds.size.width-bw)/2,(bounds.size.height-bh)/2,bw,bh));
     slot.bezel.layer.cornerRadius=bh/2;
-    slot.bezel.backgroundColor=[UIColor colorWithWhite:1 alpha:mode && b.selected ? .57 : .20];
+    slot.bezel.backgroundColor=[UIColor.labelColor colorWithAlphaComponent:mode && b.selected ? .57 : .20];
     slot.alpha=b.enabled ? (mode && !show ? .78 : 1) : .38;
 }
 - (void)resizeSlots:(NSMutableArray<CP26PlayerSlot *> *)slots count:(NSUInteger)count {

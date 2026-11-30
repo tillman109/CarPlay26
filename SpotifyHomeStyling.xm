@@ -239,6 +239,7 @@ static void CP26SpotifyRestoreNavPart(UIView *view) {
 static void CP26SpotifyRestoreNavBar(UITabBar *bar) {
     if (!bar || CP26SpotifyNavMutating) return;
     CP26SpotifyNavMutating=YES;
+    CP26SpotifyAppearance(bar,NO);
     for (UIView *button in bar.subviews) {
         if (![NSStringFromClass(button.class) isEqualToString:@"UITabBarButton"]) continue;
         CGRect original = NativeTabFrame(button);
@@ -340,6 +341,7 @@ static void CP26SpotifyUpdateNavBar(UITabBar *bar) {
     CP26SpotifyNavMutating=YES;
     UIView *pill=objc_getAssociatedObject(bar,CP26SpotifyNavPillKey);
     if (!pill) {
+        CP26SpotifyAppearance(bar,YES);
         pill=[[UIView alloc] initWithFrame:CGRectZero];
         pill.userInteractionEnabled=NO; // all native tab buttons stay clickable
         pill.layer.cornerRadius=18;
@@ -428,7 +430,7 @@ static void CP26SpotifyUpdateNavBar(UITabBar *bar) {
     BOOL shouldHideSelection=selected==NSNotFound || selected>=buttons.count;
     BOOL selectionWasVisible=!selection.hidden;
     selection.hidden=shouldHideSelection;
-    selection.backgroundColor=[UIColor colorWithRed:.075 green:.075 blue:.11 alpha:.72];
+    selection.backgroundColor=UIColor.tertiarySystemFillColor;
     selection.layer.cornerRadius=(h-6)*.5;
     if (!shouldHideSelection) {
         UIView *chosen=buttons[selected];
@@ -479,7 +481,7 @@ static void CP26SpotifyUpdateNavBar(UITabBar *bar) {
         CGRect rect=CGRectMake(CGRectGetMinX(touched.frame)-pillFrame.origin.x+selectionInset,
             3,touched.bounds.size.width-2*selectionInset,h-6);
         if (!CGRectEqualToRect(pressed.frame,rect)) pressed.frame=rect;
-        pressed.backgroundColor=[UIColor colorWithWhite:1 alpha:dark?.16:.20];
+        pressed.backgroundColor=[UIColor.labelColor colorWithAlphaComponent:dark?.16:.20];
         pressed.layer.cornerRadius=selection.layer.cornerRadius;
     }
     for (NSUInteger i=0;i<buttons.count;i++) {
@@ -504,7 +506,7 @@ static void CP26SpotifyUpdateNavBar(UITabBar *bar) {
                 // Reinstate our text colour after UIKit's pressed/selected
                 // transitions, which can otherwise temporarily turn it black.
                 BOOL active=selected==i || pressedIndex==i;
-                label.textColor=[UIColor colorWithWhite:1 alpha:active ? 1 : .91];
+                label.textColor=[UIColor.labelColor colorWithAlphaComponent:active ? 1 : .91];
             }
         }
     }
@@ -660,7 +662,7 @@ static void CP26SpotifyHostAskShell(void) {
             CP26SpotifyRememberNavPart(label);
             CP26SpotifyCenterNavLabel(button,label);
             UIControl *control=(UIControl *)button;
-            label.textColor=[UIColor colorWithWhite:1 alpha:(control.selected || control.highlighted) ? 1 : .91];
+            label.textColor=[UIColor.labelColor colorWithAlphaComponent:(control.selected || control.highlighted) ? 1 : .91];
         }
     }
     CP26SpotifyHideNativeTabHighlights(button);
