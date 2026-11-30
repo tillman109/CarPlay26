@@ -3,9 +3,7 @@
 #import <objc/runtime.h>
 
 #import "CommunicationAppearance.h"
-#import <notify.h>
 
-#import "AppearanceRelay.h"
 
 // Only surfaces owned or temporarily styled by the Spotify presentation
 // participate. UIKit re-resolves their semantic colours on a trait change.
@@ -15,13 +13,13 @@ void CP26SpotifyAppearance(UIView *view, BOOL enabled) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         appearanceRoots = [NSMapTable weakToStrongObjectsMapTable];
-        int token;
-        notify_register_dispatch(CP26_APPEARANCE_STATE, &token, dispatch_get_main_queue(), ^(int ignored) {
+        [NSNotificationCenter.defaultCenter addObserverForName:CP26AppearanceChanged object:nil
+            queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
             UIUserInterfaceStyle style = CP26HandsetStyle();
             for (UIView *root in appearanceRoots.keyEnumerator.allObjects) {
                 if (root.overrideUserInterfaceStyle != style) root.overrideUserInterfaceStyle = style;
             }
-        });
+        }];
     });
     NSNumber *before = [appearanceRoots objectForKey:view];
     if (enabled && !before) {
@@ -54,7 +52,8 @@ void CP26SpotifyAppearance(UIView *view, BOOL enabled) {
     return self;
 }
 - (void)refreshAppearance {
-    UIUserInterfaceStyle style = self.traitCollection.userInterfaceStyle;
+    UIUserInterfaceStyle style = self.overrideUserInterfaceStyle;
+    if (style == UIUserInterfaceStyleUnspecified) style = self.traitCollection.userInterfaceStyle;
     if (_appliedStyle == style && _field.colors.count) return;
     _appliedStyle = style;
     BOOL dark = style == UIUserInterfaceStyleDark;
@@ -68,6 +67,10 @@ void CP26SpotifyAppearance(UIView *view, BOOL enabled) {
     [CATransaction setDisableActions:YES];
     _field.colors = @[(id)top.CGColor, (id)middle.CGColor, (id)bottom.CGColor];
     [CATransaction commit];
+}
+- (void)setOverrideUserInterfaceStyle:(UIUserInterfaceStyle)style {
+    [super setOverrideUserInterfaceStyle:style];
+    if (_field) [self refreshAppearance];
 }
 - (void)didMoveToWindow {
     [super didMoveToWindow];
@@ -88,6 +91,19 @@ void CP26SpotifyAppearance(UIView *view, BOOL enabled) {
     [CATransaction commit];
 }
 @end
+
+void CP26SpotifyAppearanceReport(NSMutableString *out) {
+    [out appendFormat:@"APPEARANCE handset=%ld (0=unavailable 1=light 2=dark)\n",(long)CP26HandsetStyle()];
+    for (UIView *root in appearanceRoots.keyEnumerator.allObjects) {
+        if (!root.window) continue;
+        [out appendFormat:@"%@ scene=%ld override=%ld effective=%ld",NSStringFromClass(root.class),
+            (long)root.window.windowScene.traitCollection.userInterfaceStyle,
+            (long)root.overrideUserInterfaceStyle,(long)root.traitCollection.userInterfaceStyle];
+        if ([root isKindOfClass:CP26ReferenceBackdrop.class])
+            [out appendFormat:@" gradient=%ld",(long)((CP26ReferenceBackdrop *)root).appliedStyle];
+        [out appendString:@"\n"];
+    }
+}
 
 UIView *CP26ReferenceCanvas(void) { return [CP26ReferenceBackdrop new]; }
 

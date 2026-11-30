@@ -392,6 +392,7 @@ static void CP26SpotifyCaptureNow(NSString *reason) {
         [report appendString:@"No attached visible artwork row found; open Spotify Home and recapture\n"];
 
     CP26SpotifyInspectNavigation(app,report);
+    CP26SpotifyAppearanceReport(report);
     CP26HomeAppendReport(report);
     CP26BrowseReport(report);
     CP26PlaybackReport(report);

@@ -1,1 +1,4 @@
-#define CP26_APPEARANCE_STATE "com.tillman109.carplay26.handset.appearance"
+#define CP26_APPEARANCE_STATE "com.tillman109.carplay26.appearance.resolved"
+#define CP26_APPEARANCE_REQUEST CP26_APPEARANCE_STATE ".request"
+#define CP26_APPEARANCE_LIGHT CP26_APPEARANCE_STATE ".light"
+#define CP26_APPEARANCE_DARK CP26_APPEARANCE_STATE ".dark"

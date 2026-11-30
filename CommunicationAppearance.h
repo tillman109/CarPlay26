@@ -3,6 +3,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+extern NSString *const CP26AppearanceChanged;
 UIUserInterfaceStyle CP26HandsetStyle(void);
 #ifdef __cplusplus
 }

@@ -5,16 +5,35 @@
 #import "AppearanceRelay.h"
 #import <notify.h>
 
+NSString *const CP26AppearanceChanged = @"CP26ResolvedAppearanceChanged";
+
+static UIUserInterfaceStyle receivedStyle;
+
+static void ObserveStyle(const char *event, UIUserInterfaceStyle style) {
+    int token;
+    notify_register_dispatch(event, &token, dispatch_get_main_queue(), ^(int ignored) {
+        if (receivedStyle == style) return;
+        receivedStyle = style;
+        [NSNotificationCenter.defaultCenter postNotificationName:CP26AppearanceChanged object:nil];
+    });
+}
+
 UIUserInterfaceStyle CP26HandsetStyle(void) {
-    static int token = NOTIFY_TOKEN_INVALID;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ notify_register_check(CP26_APPEARANCE_STATE, &token); });
-    uint64_t style = 0;
-    if (token != NOTIFY_TOKEN_INVALID && notify_get_state(token, &style) == NOTIFY_STATUS_OK &&
-        (style == UIUserInterfaceStyleLight || style == UIUserInterfaceStyleDark))
-        return (UIUserInterfaceStyle)style;
-    // Before SpringBoard has a display, allow UIKit to inherit the live scene.
-    return UIUserInterfaceStyleUnspecified;
+    dispatch_once(&once, ^{
+        ObserveStyle(CP26_APPEARANCE_LIGHT, UIUserInterfaceStyleLight);
+        ObserveStyle(CP26_APPEARANCE_DARK, UIUserInterfaceStyleDark);
+        int token;
+        if (notify_register_check(CP26_APPEARANCE_STATE, &token) == NOTIFY_STATUS_OK) {
+            uint64_t initial = 0;
+            if (notify_get_state(token, &initial) == NOTIFY_STATUS_OK &&
+                (initial == UIUserInterfaceStyleLight || initial == UIUserInterfaceStyleDark))
+                receivedStyle = (UIUserInterfaceStyle)initial;
+            notify_cancel(token);
+        }
+        notify_post(CP26_APPEARANCE_REQUEST);
+    });
+    return receivedStyle;
 }
 
 @implementation CP26MaterialView {
