@@ -152,8 +152,8 @@ static UIImage *ButtonImage(UIButton *b) {
 @interface CP26PlayerSurface : UIView
 @property(nonatomic,weak) UIViewController *controller;
 @property(nonatomic,weak) UIView *host;
-@property(nonatomic,strong) UIImageView *wash, *cover;
-@property(nonatomic,strong) UIVisualEffectView *blur;
+@property(nonatomic,strong) UIImageView *cover;
+@property(nonatomic,strong) UIView *backdrop;
 @property(nonatomic,strong) UILabel *song, *artist, *album, *elapsed, *remaining;
 @property(nonatomic,strong) UIView *rail, *fill, *thumb;
 @property(nonatomic,strong) NSMutableArray<CP26PlayerSlot *> *main, *modes;
@@ -245,13 +245,10 @@ static NSString *ClockText(double seconds, BOOL negative) {
     if ((self=[super initWithFrame:frame])) {
         self.opaque=YES; self.clipsToBounds=YES;
         self.accessibilityElementsHidden=YES; // original CarPlay controls remain the focus elements
-        self.backgroundColor=[UIColor colorWithRed:.17 green:.16 blue:.19 alpha:1];
-        _wash=[UIImageView new]; _wash.contentMode=UIViewContentModeScaleAspectFill;
-        _wash.clipsToBounds=YES; [self addSubview:_wash];
-        _blur=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
-        _blur.userInteractionEnabled=NO;
-        _blur.contentView.backgroundColor=[UIColor colorWithRed:.10 green:.09 blue:.12 alpha:.34];
-        [self addSubview:_blur];
+        _backdrop=CP26ReferenceCanvas();
+        _backdrop.frame=self.bounds;
+        _backdrop.autoresizingMask=UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [self addSubview:_backdrop];
         _cover=[UIImageView new]; _cover.clipsToBounds=YES; _cover.contentMode=UIViewContentModeScaleAspectFill;
         _song=PlayerLabel(UIFontWeightSemibold); _artist=PlayerLabel(UIFontWeightRegular); _album=PlayerLabel(UIFontWeightRegular);
         _album.textColor=[UIColor colorWithWhite:1 alpha:.72];
@@ -384,8 +381,7 @@ static NSString *ClockText(double seconds, BOOL negative) {
     UIView *brick=host.artworkViewBrick, *details=host.songDetailsView, *transport=host.transportControlView;
     UIView *mode=host.playModeControlView, *progress=host.progressView;
     UIImage *art=CurrentArt(brick,v);
-    SetFrame(_wash,self.bounds); SetFrame(_blur,self.bounds);
-    if (_cover.image!=art) { _cover.image=art; _wash.image=art; }
+    if (_cover.image!=art) _cover.image=art;
     CGFloat side=MIN(172*ux,172*uy);
     SetFrame(_cover,CGRectMake((w-side)*.5,39*uy,side,side)); _cover.layer.cornerRadius=4.5*ux;
     id<CP26PlaybackViews> d=(id)details;

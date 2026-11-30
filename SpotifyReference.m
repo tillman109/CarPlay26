@@ -2,50 +2,13 @@
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 
-static UIImage *BackdropField(void) {
-    static UIImage *field;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        // Low-frequency samples of uncovered wallpaper in the Library reference.
-        static const uint32_t colors[16 * 17] = {
-        0x2a2a34, 0x2b2b35, 0x2c2c37, 0x2f2f3b, 0x31303e, 0x2e2e3a, 0x2b2b35, 0x2d2d38, 0x30303d, 0x343343, 0x38384a, 0x343343, 0x2c2c36, 0x2c2c37, 0x333342, 0x393a4d,
-        0x2b2934, 0x2b2b35, 0x2c2c37, 0x302f3c, 0x32313f, 0x2f2f3c, 0x2c2b36, 0x2c2c37, 0x31303e, 0x373648, 0x3a3a4e, 0x353545, 0x2d2d38, 0x2d2d38, 0x343443, 0x393a4c,
-        0x2c2a35, 0x2c2c37, 0x2e2e3a, 0x323140, 0x343342, 0x31313f, 0x2d2d38, 0x2d2d38, 0x333240, 0x3a394c, 0x3c3d51, 0x373748, 0x2f2f3b, 0x302f3c, 0x363647, 0x3a3b4e,
-        0x2e2d38, 0x2e2d39, 0x302f3d, 0x343443, 0x353545, 0x333241, 0x2e2e3a, 0x2f2e3b, 0x353444, 0x3c3b4f, 0x3e3e53, 0x38384a, 0x31313f, 0x343443, 0x393a4d, 0x3c3d51,
-        0x302f3c, 0x31303c, 0x353443, 0x373647, 0x363647, 0x333241, 0x2f2f3c, 0x31303f, 0x373648, 0x3c3c51, 0x3c3d51, 0x363747, 0x343443, 0x373849, 0x3b3c4f, 0x3c3d51,
-        0x353341, 0x373544, 0x3a394b, 0x39384a, 0x373647, 0x323140, 0x302f3d, 0x343343, 0x39384b, 0x3a3b4f, 0x38384b, 0x353546, 0x373748, 0x3a3b4e, 0x3b3c50, 0x3b3c50,
-        0x3a3848, 0x3b3a4b, 0x3d3b4e, 0x3a394c, 0x363545, 0x31313f, 0x323140, 0x353546, 0x373749, 0x363749, 0x353647, 0x373748, 0x3a3b4e, 0x3c3d51, 0x3c3d50, 0x3c3d51,
-        0x403e51, 0x444256, 0x444257, 0x3d3b4e, 0x353444, 0x323241, 0x333343, 0x343445, 0x343545, 0x343545, 0x363748, 0x3a3b4d, 0x3d3e52, 0x3d3e51, 0x3d3e51, 0x414257,
-        0x454258, 0x49475c, 0x464459, 0x3d3c4e, 0x373646, 0x343343, 0x333342, 0x333343, 0x343544, 0x353646, 0x38394a, 0x3c3d51, 0x3e3f53, 0x3c3d50, 0x404156, 0x484a62,
-        0x454358, 0x47455a, 0x434155, 0x3b394b, 0x363544, 0x333342, 0x343343, 0x343545, 0x353545, 0x353646, 0x393a4c, 0x3d3e52, 0x3d3e51, 0x3b3d50, 0x43455a, 0x4b4f67,
-        0x424155, 0x424054, 0x3d3b4d, 0x373646, 0x343343, 0x343444, 0x353647, 0x353545, 0x343443, 0x353646, 0x3a3b4d, 0x3d3e51, 0x3a3c4e, 0x3c3e51, 0x45485e, 0x4c5169,
-        0x3d3c4e, 0x3b3a4b, 0x373645, 0x353443, 0x363546, 0x373849, 0x363647, 0x343342, 0x333341, 0x363747, 0x3b3c4f, 0x3b3d50, 0x393a4c, 0x3c3e52, 0x45495f, 0x4c5168,
-        0x373646, 0x353442, 0x333241, 0x363545, 0x39394b, 0x38384a, 0x343443, 0x32313f, 0x333342, 0x373849, 0x3a3c4f, 0x393b4d, 0x37394a, 0x3b3e51, 0x43475c, 0x494e65,
-        0x31313d, 0x30303c, 0x333240, 0x383849, 0x39394c, 0x353545, 0x31303e, 0x31303e, 0x343443, 0x373849, 0x393b4d, 0x37394a, 0x363847, 0x393c4e, 0x404458, 0x44495e,
-        0x2d2c37, 0x2e2d39, 0x333240, 0x383748, 0x373647, 0x31313f, 0x2f2e3b, 0x31303e, 0x343443, 0x373849, 0x38394b, 0x353746, 0x333544, 0x363949, 0x3b3f51, 0x3e4356,
-        0x2a2a33, 0x2d2c36, 0x32313f, 0x363545, 0x343342, 0x2f2f3b, 0x2e2d3a, 0x30303e, 0x343443, 0x363748, 0x363849, 0x333543, 0x313341, 0x343645, 0x383b4c, 0x3b3e51,
-        0x2a2931, 0x2c2b35, 0x31303e, 0x343343, 0x323140, 0x2e2e3a, 0x2d2d39, 0x302f3d, 0x333443, 0x363747, 0x363748, 0x323442, 0x303240, 0x333543, 0x37394a, 0x393c4e
-        };
-        uint8_t rgba[16 * 17 * 4];
-        for (NSUInteger i = 0; i < 16 * 17; i++) {
-            rgba[i*4] = colors[i] >> 16;
-            rgba[i*4+1] = colors[i] >> 8;
-            rgba[i*4+2] = colors[i];
-            rgba[i*4+3] = 255;
-        }
-        NSData *data = [NSData dataWithBytes:rgba length:sizeof(rgba)];
-        CGDataProviderRef provider = CGDataProviderCreateWithCFData((__bridge CFDataRef)data);
-        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-        CGImageRef cg = CGImageCreate(16,17,8,32,64,space,kCGImageAlphaNoneSkipLast |
-            kCGBitmapByteOrder32Big,provider,NULL,true,kCGRenderingIntentDefault);
-        if (cg) { field = [UIImage imageWithCGImage:cg]; CGImageRelease(cg); }
-        CGColorSpaceRelease(space); CGDataProviderRelease(provider);
-    });
-    return field;
-}
+#import "CommunicationAppearance.h"
+#import <notify.h>
 
 @interface CP26ReferenceBackdrop : UIView
-@property(nonatomic,strong) UIImageView *field;
+@property(nonatomic,strong) CAGradientLayer *field;
+@property(nonatomic) UIUserInterfaceStyle appliedStyle;
+@property(nonatomic) int notificationToken;
 @end
 @implementation CP26ReferenceBackdrop
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -53,18 +16,60 @@ static UIImage *BackdropField(void) {
         self.userInteractionEnabled = NO;
         self.accessibilityElementsHidden = YES;
         self.clipsToBounds = YES;
-        self.backgroundColor = [UIColor colorWithRed:.19 green:.19 blue:.24 alpha:1];
-        _field = [[UIImageView alloc] initWithImage:BackdropField()];
-        _field.contentMode = UIViewContentModeScaleToFill;
-        [self addSubview:_field];
+        _notificationToken = NOTIFY_TOKEN_INVALID;
+        _field = [CAGradientLayer layer];
+        _field.startPoint = CGPointMake(0, 0);
+        _field.endPoint = CGPointMake(1, 1);
+        [self.layer addSublayer:_field];
+        [self refreshAppearance];
     }
     return self;
 }
-- (void)didMoveToWindow { [super didMoveToWindow]; [self setNeedsLayout]; }
+- (void)refreshAppearance {
+    UIUserInterfaceStyle style = CP26HandsetStyle();
+    if (_appliedStyle == style) return;
+    _appliedStyle = style;
+    BOOL dark = style == UIUserInterfaceStyleDark;
+    UIColor *top = dark ? [UIColor colorWithRed:.105 green:.11 blue:.12 alpha:1]
+                        : [UIColor colorWithRed:.87 green:.86 blue:.85 alpha:1];
+    UIColor *middle = dark ? [UIColor colorWithRed:.17 green:.175 blue:.19 alpha:1]
+                           : [UIColor colorWithRed:.95 green:.94 blue:.93 alpha:1];
+    UIColor *bottom = dark ? [UIColor colorWithRed:.12 green:.13 blue:.14 alpha:1]
+                           : [UIColor colorWithRed:.83 green:.83 blue:.85 alpha:1];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _field.colors = @[(id)top.CGColor, (id)middle.CGColor, (id)bottom.CGColor];
+    [CATransaction commit];
+}
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (_notificationToken != NOTIFY_TOKEN_INVALID) {
+        notify_cancel(_notificationToken);
+        _notificationToken = NOTIFY_TOKEN_INVALID;
+    }
+    if (self.window) {
+        __weak CP26ReferenceBackdrop *weakSelf = self;
+        notify_register_dispatch("AppleInterfaceStyleChangedNotification", &_notificationToken,
+            dispatch_get_main_queue(), ^(int token) { [weakSelf refreshAppearance]; });
+        [self refreshAppearance];
+        [self setNeedsLayout];
+    }
+}
+- (void)dealloc {
+    if (_notificationToken != NOTIFY_TOKEN_INVALID) notify_cancel(_notificationToken);
+}
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    [self refreshAppearance];
+}
 - (void)layoutSubviews {
     [super layoutSubviews];
+    [self refreshAppearance];
     CGRect rect = self.window ? [self convertRect:self.window.bounds fromView:self.window] : self.bounds;
-    if (!CGRectEqualToRect(_field.frame,rect)) _field.frame = rect;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _field.frame = rect;
+    [CATransaction commit];
 }
 @end
 
