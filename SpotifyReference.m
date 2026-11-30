@@ -13,18 +13,12 @@ void CP26SpotifyAppearance(UIView *view, BOOL enabled) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         appearanceRoots = [NSMapTable weakToStrongObjectsMapTable];
-        [NSNotificationCenter.defaultCenter addObserverForName:CP26AppearanceChanged object:nil
-            queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
-            UIUserInterfaceStyle style = CP26HandsetStyle();
-            for (UIView *root in appearanceRoots.keyEnumerator.allObjects) {
-                if (root.overrideUserInterfaceStyle != style) root.overrideUserInterfaceStyle = style;
-            }
-        }];
     });
     NSNumber *before = [appearanceRoots objectForKey:view];
     if (enabled && !before) {
         [appearanceRoots setObject:@(view.overrideUserInterfaceStyle) forKey:view];
-        view.overrideUserInterfaceStyle = CP26HandsetStyle();
+        // Inherit the CarPlay hierarchy, not the handset appearance relay.
+        view.overrideUserInterfaceStyle = UIUserInterfaceStyleUnspecified;
     } else if (!enabled && before) {
         [appearanceRoots removeObjectForKey:view];
         view.overrideUserInterfaceStyle = before.integerValue;
@@ -52,8 +46,7 @@ void CP26SpotifyAppearance(UIView *view, BOOL enabled) {
     return self;
 }
 - (void)refreshAppearance {
-    UIUserInterfaceStyle style = self.overrideUserInterfaceStyle;
-    if (style == UIUserInterfaceStyleUnspecified) style = self.traitCollection.userInterfaceStyle;
+    UIUserInterfaceStyle style = self.traitCollection.userInterfaceStyle;
     if (_appliedStyle == style && _field.colors.count) return;
     _appliedStyle = style;
     BOOL dark = style == UIUserInterfaceStyleDark;
@@ -93,7 +86,7 @@ void CP26SpotifyAppearance(UIView *view, BOOL enabled) {
 @end
 
 void CP26SpotifyAppearanceReport(NSMutableString *out) {
-    [out appendFormat:@"APPEARANCE handset=%ld (0=unavailable 1=light 2=dark)\n",(long)CP26HandsetStyle()];
+    [out appendFormat:@"APPEARANCE source=CarPlay-inherited handset(diagnostic only)=%ld (0=unavailable 1=light 2=dark)\n",(long)CP26HandsetStyle()];
     for (UIView *root in appearanceRoots.keyEnumerator.allObjects) {
         if (!root.window) continue;
         [out appendFormat:@"%@ scene=%ld override=%ld effective=%ld",NSStringFromClass(root.class),

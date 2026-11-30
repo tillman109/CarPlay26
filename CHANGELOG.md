@@ -1,3 +1,19 @@
+# CarPlay26 v0.2.93 — Native CarPlay Spotify appearance
+
+- Experimental: removes handset appearance overrides from Spotify surfaces and inherits native CarPlay traits. Existing palettes and layout retained; dock unchanged.
+
+# CarPlay26 v0.2.92 — Resolved handset appearance
+
+- Reads resolved system appearance and repaints Spotify gradients on receipt.
+
+# CarPlay26 v0.2.91 — Adaptive Spotify controls
+
+- Follows handset appearance and adapts Spotify text and controls.
+
+# CarPlay26 v0.2.90 — Spotify backgrounds
+
+- Uses handset-matched backgrounds across browse and playback screens.
+
 # CarPlay26 v0.2.89 — Native restricted Spotify Home list
 
 - Removes custom artwork rows, height updates and touch handling when the vehicle limits Spotify Home

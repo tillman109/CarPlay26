@@ -18,6 +18,62 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
+			<string>v0.2.93 — Native CarPlay Spotify appearance</string>
+			<key>footerText</key>
+			<string>Experimental: removes handset appearance overrides from Spotify surfaces and inherits native CarPlay traits. Existing palettes and layout retained; dock unchanged.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>v0.2.92 — Resolved handset appearance</string>
+			<key>footerText</key>
+			<string>Reads resolved system appearance and repaints Spotify gradients on receipt.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>v0.2.91 — Adaptive Spotify controls</string>
+			<key>footerText</key>
+			<string>Follows handset appearance and adapts Spotify text and controls.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>v0.2.90 — Spotify backgrounds</string>
+			<key>footerText</key>
+			<string>Uses handset-matched backgrounds across browse and playback screens.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>v0.2.89 — Native restricted Spotify Home list</string>
+			<key>footerText</key>
+			<string>Removes custom artwork rows, height updates and touch handling when the vehicle limits Spotify Home.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>v0.2.88 — Active call appearance</string>
+			<key>footerText</key>
+			<string>Adds a frosted caller card and shared glass tray.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>v0.2.87 — Phone keypad appearance</string>
+			<key>footerText</key>
+			<string>Extends the Phone backdrop behind native keypad controls.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
 			<string>v0.2.86 — Contacts and Messages rows</string>
 			<key>footerText</key>
 			<string>Contacts uses its native cell sizing. Messages styles the existing conversation labels, timestamps and indicators.</string>
