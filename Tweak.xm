@@ -67,6 +67,8 @@ static NSUInteger connectedTicks;
 static BOOL hadWindows;
 static BOOL writeErrorLogged;
 static NSString *diagnosticReportPath;
+static BOOL labelCaptureRequested;
+static char labelCaptureObserver;
 
 static NSString *StyleName(UIUserInterfaceStyle s) {
     if (s == UIUserInterfaceStyleDark) return @"dark";
@@ -207,6 +209,15 @@ static void Scan(UIView *v, UIWindow *w, NSMutableArray<UIView *> *matches, NSMu
         CGRect r = [v convertRect:v.bounds toView:w];
         [tree appendFormat:@"%*s%@ x=%.0f y=%.0f w=%.0f h=%.0f style=%@%@\n", (int)(depth * 2), "", NSStringFromClass(v.class), r.origin.x,r.origin.y,r.size.width,r.size.height,StyleName(v.traitCollection.userInterfaceStyle),kind ? [NSString stringWithFormat:@" [%@ target%@]",KindName(kind),kind == CP26Label && Named(v,@"SBIconSimpleLabelView") ? @" fallback" : @""] : @""];
     }
+    if (tree && (Named(v,@"DBIconLabelBackdropView") || Named(v,@"SBIconSimpleLabelView") ||
+                 (Named(v,@"MTMaterialView") && Named(v.superview.superview,@"DBIconLabelBackdropView")))) {
+        [tree appendFormat:@"%*slabelCandidate accepted=%d visible=%d grid=%d parent=%@ corner=%.2f mask=%@ ownedMask=%d background=%@\n",
+            (int)(depth*2+2), "", kind == CP26Label, Visible(v), GridGeometry(v,w),
+            NSStringFromClass(v.superview.class), (double)v.layer.cornerRadius,
+            v.layer.mask ? NSStringFromClass(v.layer.mask.class) : @"none",
+            v.layer.mask != nil && v.layer.mask == [adaptiveLabelMasks objectForKey:v],
+            v.backgroundColor ?: (id)NSNull.null];
+    }
     for (UIView *c in v.subviews) {
         if (!*budget) break;
         Scan(c,w,matches,tree,depth+1,budget);
@@ -291,11 +302,10 @@ static void CP26FitNativeLabelMaterial(UIView *view) {
     if (view.layer.mask && view.layer.mask != mask) return; // external mask wins
     CGFloat width = CP26AdaptiveLabelWidth(view);
     CGRect b = view.bounds;
-    if (width <= 0 || width >= b.size.width - 1.0) {
-        if (view.layer.mask == mask) view.layer.mask = nil;
-        [adaptiveLabelMasks removeObjectForKey:view];
-        return;
-    }
+    if (!ValidRect(b) || b.size.height < 8 || b.size.width < 12) return;
+    // Full-width or temporarily unmeasurable titles still need rounded glass.
+    // Native text is outside this material view and remains untouched.
+    if (width <= 0) width = b.size.width;
     if (!mask) {
         mask = [CAShapeLayer layer];
         mask.name = @"CarPlay26.AdaptiveLabelMask";
@@ -336,7 +346,7 @@ static BOOL ApplyFallbackLabel(UIView *v, UIUserInterfaceStyle theme, UIUserInte
         frame = CGRectMake(CGRectGetMidX(frame)-fitted*.5, frame.origin.y,
                            fitted, frame.size.height);
     layer.frame = frame;
-    layer.cornerRadius = v.layer.cornerRadius;
+    layer.cornerRadius = MIN(frame.size.width, frame.size.height) * .5;
     layer.masksToBounds = YES;
     layer.startPoint = CGPointMake(.1,0);
     layer.endPoint = CGPointMake(.85,1);
@@ -507,7 +517,7 @@ static BOOL Apply(UIView *v, UIUserInterfaceStyle theme, UIUserInterfaceStyle na
             [v.layer insertSublayer:layer atIndex:0];
         }
         CP26ProtectIconBadge(layer,v);
-    } else if (kind == CP26Card) {
+    } else if (kind == CP26Label || kind == CP26Card) {
         // MTMaterialView is the system background, not the widget content.
         // Its own material can cover a layer at index 0, so tint it above
         // the native backing while leaving card labels and controls untouched.
@@ -1005,7 +1015,7 @@ static BOOL ProtectRegisteredDockLayer(CALayer *layer) {
 
 static void AppendReport(NSString *entry) {
     if (report.length + entry.length > 120000)
-        [report setString:@"CarPlay26 0.2.45 — older snapshots trimmed\n"];
+        [report setString:@"CarPlay26 0.2.98 — older snapshots trimmed\n"];
     [report appendString:entry];
     NSData *bytes = [report dataUsingEncoding:NSUTF8StringEncoding];
     NSString *filename = @"CarPlay26-diagnostics.txt";
@@ -1627,8 +1637,13 @@ static void Refresh(void) {
     NSMutableString *summary = [NSMutableString stringWithFormat:@"mode=%@ dockProbe=%@ dockGlass=%@ labels=%@ cards=%@ icons=%@ controls=%@ windows=%lu\n",mode,dockEnabled?@"on":@"off",dockGlassEnabled?@"on":@"off",labelsEnabled?@"on":@"off",cardsEnabled?@"on":@"off",iconsEnabled?@"on":@"off",controlsEnabled?@"on":@"off",(unsigned long)windows.count];
     if (diagnosticsEnabled && CP26BadgeSummary) [summary appendFormat:@"%@\n",CP26BadgeSummary];
     // Capture after actual connection, not just after process startup.
-    BOOL capture = diagnosticsEnabled && active && (connectedTicks == 1 || connectedTicks == 3 || connectedTicks == 8 || connectedTicks == 15 || connectedTicks == 30 || connectedTicks == 60);
-    if (capture && dockEnabled) CaptureDockReport(app,windows);
+    BOOL manualCapture = labelCaptureRequested;
+    labelCaptureRequested = NO;
+    BOOL capture = manualCapture || (diagnosticsEnabled && active && (connectedTicks == 1 || connectedTicks == 3 || connectedTicks == 8 || connectedTicks == 15 || connectedTicks == 30 || connectedTicks == 60));
+    if (manualCapture) {
+        [summary appendFormat:@"manualLabelCapture PID=%d active=%d enabledPreference=%d labelsPreference=%d diagnosticsPreference=%d\n",getpid(),active,CP26Bool(@"Enabled"),CP26Bool(@"GlassLabels"),CP26Bool(@"Diagnostics")];
+    }
+    if (capture && diagnosticsEnabled && dockEnabled && !manualCapture) CaptureDockReport(app,windows);
     NSMutableString *tree = capture ? [NSMutableString string] : nil;
     for (UIWindow *w in windows) {
         if (Named(w,@"DBStatusBarWindow")) {
@@ -1698,10 +1713,22 @@ static void Refresh(void) {
         }
     }
     [CATransaction commit];
-    if (diagnosticsEnabled && (capture || ![lastSignature isEqualToString:summary])) {
+    if (manualCapture || (diagnosticsEnabled && (capture || ![lastSignature isEqualToString:summary]))) {
         AppendReport([NSString stringWithFormat:@"\n%@\n%@%@",NSDate.date,summary,tree ?: @""]);
         lastSignature = [summary copy];
     }
+}
+
+// A local, read-only diagnostic trigger; independent of the startup switch.
+static void CP26LabelCaptureRequested(__unused CFNotificationCenterRef center,
+    __unused void *observer, __unused CFStringRef name,
+    __unused const void *object, __unused CFDictionaryRef userInfo) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!report || !overlays) return; // enabled shell not initialized
+        CFPreferencesAppSynchronize(CFSTR("com.tillman109.carplay26"));
+        labelCaptureRequested = YES;
+        Refresh();
+    });
 }
 
 // Darwin notifications are wake-up signals only. Require a fresh request
@@ -1930,7 +1957,11 @@ static void CP26RequestWallpaperReports(void) {
             overlays = [NSMapTable weakToStrongObjectsMapTable];
             labelOverlays = [NSMapTable strongToStrongObjectsMapTable];
             adaptiveLabelMasks = [NSMapTable weakToStrongObjectsMapTable];
-            report = [NSMutableString stringWithFormat:@"CarPlay26 0.2.45 | CarPlay shell | PID=%d | started %@ | native dashboard material tint, sandbox-safe reports\n",getpid(),NSDate.date];
+            CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
+                &labelCaptureObserver, CP26LabelCaptureRequested,
+                CFSTR("com.tillman109.carplay26.labels.capture"), NULL,
+                CFNotificationSuspensionBehaviorDeliverImmediately);
+            report = [NSMutableString stringWithFormat:@"CarPlay26 0.2.98 | CarPlay shell | PID=%d | started %@ | native dashboard material tint, sandbox-safe reports\n",getpid(),NSDate.date];
             // Low-frequency probe: the setter guards target registered backings only; no frame-rate polling.
             // Updates within about two seconds of a vehicle appearance change.
             refreshTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER,0,0,dispatch_get_main_queue());

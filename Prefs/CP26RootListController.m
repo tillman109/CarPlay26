@@ -9,6 +9,7 @@
 - (void)respring;
 - (void)restartCarPlay;
 - (void)captureWallpaperReport;
+- (void)captureIconLabelReport;
 - (void)requestCarPlayRestart;
 - (void)showCarPlayRestartError;
 - (void)requestRespring;
@@ -47,6 +48,17 @@
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"OK"
         style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)captureIconLabelReport {
+    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+        CFSTR("com.tillman109.carplay26.labels.capture"), NULL, NULL, true);
+    if (self.presentedViewController) return;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Icon label capture requested"
+        message:@"Keep the CarPlay Home screen visible in WinPlay. The running enabled CarPlay shell will attempt to write CarPlay26-diagnostics.txt to its writable Documents, Caches or temporary directory. This request does not require a respring."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 

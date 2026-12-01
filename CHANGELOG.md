@@ -1,3 +1,7 @@
+# CarPlay26 v0.2.98 — Icon label recovery and diagnostics
+
+- Experimental: retain rounded native label backing at full width or when title measurement fails; round fallback glass independently of the stock corner radius. Do not replace external masks or change label text/layout. Place label material tint above its native backing. Add manual icon label capture in the running enabled shell, independent of the startup diagnostics switch. RootHide packaging retained. Toggle lifecycle cause and device behaviour remain unverified.
+
 # CarPlay26 v0.2.97 — Shared CarLy artwork backdrop
 
 - Experimental: reveal the native Now Playing artwork and visual effect views already used by CarLy; do not generate or animate a separate blur. Suppress only the native control body with a reversible compositing mask, leaving the existing projected controls intact. Restore the body when lyrics take over or the player unmounts. Keep the v0.2.96 gradient and dock continuation as a guarded fallback for unsupported hierarchies. Device verification required. No other styling changes.

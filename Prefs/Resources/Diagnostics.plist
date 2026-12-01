@@ -30,6 +30,14 @@
 		</dict>
 		<dict>
 			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Capture Icon Label Report</string>
+			<key>action</key>
+			<string>captureIconLabelReport</string>
+		</dict>
+		<dict>
+			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>label</key>
 			<string>Inspect Dock</string>

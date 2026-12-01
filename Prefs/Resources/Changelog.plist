@@ -18,6 +18,14 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
+			<string>v0.2.98 — Icon label recovery and diagnostics</string>
+			<key>footerText</key>
+			<string>Experimental: retains rounded native label material masks at full width or when title measurement is unavailable; rounds fallback label glass independently of native corner radius. Adds on-demand icon label report in the enabled shell. RootHide packaging unchanged. Toggle recovery requires device verification.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
 			<string>v0.2.97 — Shared CarLy artwork backdrop</string>
 			<key>footerText</key>
 			<string>Experimental: reveals the native artwork and blur views used by CarLy, retaining its opacity and appearance settings. Reversible control-body masking; guarded v0.2.96 fallback. No separate background transition or dock strip when the shared backdrop is active. Device testing required.</string>
