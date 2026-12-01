@@ -288,7 +288,14 @@ static void CP26SpotifyCenterNavLabel(UIView *button, UILabel *label) {
     CGRect centered=CGRectMake(0,
         floor((button.bounds.size.height-height)*0.5),
         button.bounds.size.width,height);
-    if (!CGRectEqualToRect(label.frame,centered)) label.frame=centered;
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    [label.layer removeAnimationForKey:@"position"];
+    [label.layer removeAnimationForKey:@"bounds"];
+    [UIView performWithoutAnimation:^{
+        if (!CGAffineTransformIsIdentity(label.transform)) label.transform=CGAffineTransformIdentity;
+        if (!CGRectEqualToRect(label.frame,centered)) label.frame=centered;
+    }];
+    [CATransaction commit];
 }
 
 // The v0.2.54 device report identified a non-interactive, childless UIView
@@ -347,13 +354,9 @@ static void CP26SpotifyClearPressedSelection(UITabBar *bar) {
     NSArray<UIView *> *buttons=CP26SpotifyNavButtons(bar);
     for (UIView *button in buttons) {
         CP26SpotifySuppressNativeTabParts(button,button,0);
-        if ([button isKindOfClass:UIControl.class]) {
-            UIControl *control=(UIControl *)button;
-            if (control.highlighted) {
-                [control setNeedsLayout];
-                [control layoutIfNeeded];
-            }
-        }
+        for (UIView *part in button.subviews)
+            if ([NSStringFromClass(part.class) isEqualToString:@"UITabBarButtonLabel"] && [part isKindOfClass:UILabel.class])
+                CP26SpotifyCenterNavLabel(button,(UILabel *)part);
     }
     UIView *pill=objc_getAssociatedObject(bar,CP26SpotifyNavPillKey);
     UIView *pressed=[pill viewWithTag:2];

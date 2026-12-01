@@ -1,3 +1,9 @@
+# CarPlay26 v0.2.100 — Spotify diagnostic and visual stabilization
+
+- Recenter native tab labels without position or bounds animations after selection and highlight updates; avoid forcing nested layout during the press cleanup.
+- Add a noninteractive gradient continuation for the restricted Home bottom strip without changing native list geometry.
+- Correct report version and add a delayed capture retry; repeat capture delivery remains device-unverified.
+
 ## v0.2.99
 - Aggressively suppress native Spotify tab highlight surfaces in the restricted UI so the selected tab keeps the custom grey capsule instead of the stuck blue touch overlay
 - Re-run tab-bar cleanup shortly after selection changes to clear lingering pressed visuals without changing native touch handling

@@ -95,10 +95,15 @@
 - (void)captureSpotifyReport {
     CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
         CFSTR("com.tillman109.carplay26.spotify.capture"), NULL, NULL, TRUE);
+    // Retry once using a separate notification name to avoid a lost request.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC),dispatch_get_main_queue(), ^{
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+            CFSTR("com.tillman109.carplay26.spotify.capture.retry"),NULL,NULL,TRUE);
+    });
     if (self.presentedViewController) return;
     UIAlertController *alert = [UIAlertController
         alertControllerWithTitle:@"Spotify capture requested"
-        message:@"A read-only request was sent to CarPlayTemplateUIHost. Keep Spotify open on the Home screen in WinPlay. If the host is running and receives the request, it saves CarPlay26-Spotify-TemplateUIHost.txt in its own cache or temporary directory. This alert does not confirm that the report was written."
+        message:@"A read-only request was sent to CarPlayTemplateUIHost. Keep the Spotify tab you want to inspect open in WinPlay. If the host is running and receives the request, it saves CarPlay26-Spotify-TemplateUIHost.txt in its own cache or temporary directory. This alert does not confirm that the report was written."
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"OK"
         style:UIAlertActionStyleDefault handler:nil]];

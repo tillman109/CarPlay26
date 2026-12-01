@@ -18,6 +18,22 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
+			<string>v0.2.100 — Spotify diagnostic and visual stabilization</string>
+			<key>footerText</key>
+			<string>Experimental: stabilize tab label positioning, fill restricted Home bottom strip without changing native list geometry, and retry report capture. Device testing required.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>v0.2.99 — Spotify tab highlight</string>
+			<key>footerText</key>
+			<string>Suppress native blue pressed overlay; adjust browse styling.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
 			<string>v0.2.98 — Icon label recovery and diagnostics</string>
 			<key>footerText</key>
 			<string>Experimental: retains rounded native label material masks at full width or when title measurement is unavailable; rounds fallback label glass independently of native corner radius. Adds on-demand icon label report in the enabled shell. RootHide packaging unchanged. Toggle recovery requires device verification.</string>

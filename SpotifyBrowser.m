@@ -16,7 +16,7 @@ static char restrictedKey, restrictedCellKey;
 @end
 
 @interface CP26RestrictedTable : NSObject
-@property(nonatomic,strong) UIView *canvas, *originalBackground;
+@property(nonatomic,strong) UIView *canvas, *originalBackground, *continuation;
 @property(nonatomic,strong) UIColor *originalColor;
 @property(nonatomic,strong) NSHashTable<UITableViewCell *> *cells;
 @property(nonatomic) BOOL originalOpaque, applying;
@@ -91,6 +91,7 @@ void CP26UpdateRestrictedBrowse(UITableView *table, BOOL enabled) {
         if (!s) return;
         s.applying=YES;
         for (UITableViewCell *cell in s.cells.allObjects) RestoreRestrictedCell(cell);
+        [s.continuation removeFromSuperview];
         if (table.backgroundView==s.canvas) table.backgroundView=s.originalBackground;
         if ([table.backgroundColor isEqual:UIColor.clearColor]) table.backgroundColor=s.originalColor;
         if (!table.opaque) table.opaque=s.originalOpaque;
@@ -112,6 +113,18 @@ void CP26UpdateRestrictedBrowse(UITableView *table, BOOL enabled) {
     if (table.backgroundView!=s.canvas) { s.originalBackground=table.backgroundView; table.backgroundView=s.canvas; }
     if (![table.backgroundColor isEqual:UIColor.clearColor]) { s.originalColor=table.backgroundColor; table.backgroundColor=UIColor.clearColor; }
     if (table.opaque) table.opaque=NO;
+    // Fill only the native reserved bottom strip, without resizing the table.
+    UIWindow *window=table.window;
+    CGRect body=[table convertRect:table.bounds toView:window];
+    CGFloat gap=CGRectGetMaxY(window.bounds)-CGRectGetMaxY(body);
+    if (!table.hidden && gap>=1 && gap<=window.bounds.size.width*.15 &&
+        fabs(CGRectGetWidth(body)-CGRectGetWidth(window.bounds))<2 &&
+        fabs(CGRectGetMinX(body)-CGRectGetMinX(window.bounds))<2) {
+        if (!s.continuation) s.continuation=CP26ReferenceCanvas();
+        if (s.continuation.superview!=window) [window addSubview:s.continuation];
+        s.continuation.frame=CGRectMake(CGRectGetMinX(window.bounds),CGRectGetMaxY(body),CGRectGetWidth(window.bounds),gap);
+        [s.continuation setNeedsLayout];
+    } else [s.continuation removeFromSuperview];
     NSArray *visible=table.visibleCells;
     for (UITableViewCell *cell in s.cells.allObjects) if (![visible containsObject:cell]) {
         RestoreRestrictedCell(cell); [s.cells removeObject:cell];

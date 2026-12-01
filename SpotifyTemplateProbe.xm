@@ -327,7 +327,7 @@ static void CP26SpotifyCaptureNow(NSString *reason) {
     if (![NSThread isMainThread]) return;
     UIApplication *app = UIApplication.sharedApplication;
     NSMutableString *report = [NSMutableString stringWithFormat:
-        @"CarPlay26 v0.2.76 | Spotify template host geometry\n"
+        @"CarPlay26 v0.2.100 | Spotify template host geometry\n"
          "Date=%@\nPID=%d\nProcess=%@\nTrigger=%@\n"
          "No app text, track titles, contact names, images or playlist data collected\n\n",
         NSDate.date, getpid(), NSProcessInfo.processInfo.processName, reason];
@@ -417,17 +417,24 @@ static void CP26SpotifyCaptureNow(NSString *reason) {
         NSString *file = [directory stringByAppendingPathComponent:CP26SpotifyReportName];
         if ([report writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:&lastError]) {
             NSLog(@"CarPlay26 Spotify diagnostic report saved: %@",file);
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFSTR("com.tillman109.carplay26.spotify.capture.saved"),NULL,NULL,TRUE);
             return;
         }
     }
     NSLog(@"CarPlay26 Spotify diagnostic report could not be saved: %@",lastError);
 }
 
+static BOOL CP26SpotifyCapturePending;
 static void CP26SpotifyReportRequested(__unused CFNotificationCenterRef center,
     __unused void *observer, __unused CFStringRef name,
     __unused const void *object, __unused CFDictionaryRef userInfo) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        CP26SpotifyCaptureNow(@"Settings button");
+        if (CP26SpotifyCapturePending) return;
+        CP26SpotifyCapturePending=YES;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 350 * NSEC_PER_MSEC),dispatch_get_main_queue(), ^{
+            CP26SpotifyCapturePending=NO;
+            CP26SpotifyCaptureNow(@"Settings button");
+        });
     });
 }
 
@@ -439,6 +446,10 @@ static void CP26SpotifyReportRequested(__unused CFNotificationCenterRef center,
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
             NULL, CP26SpotifyReportRequested,
             CFSTR("com.tillman109.carplay26.spotify.capture"),NULL,
+            CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
+            NULL, CP26SpotifyReportRequested,
+            CFSTR("com.tillman109.carplay26.spotify.capture.retry"),NULL,
             CFNotificationSuspensionBehaviorDeliverImmediately);
         if (CP26SpotifyAutoCaptureEnabled()) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC),
