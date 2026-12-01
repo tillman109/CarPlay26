@@ -1,3 +1,10 @@
+## v0.2.99
+- Aggressively suppress native Spotify tab highlight surfaces in the restricted UI so the selected tab keeps the custom grey capsule instead of the stuck blue touch overlay
+- Re-run tab-bar cleanup shortly after selection changes to clear lingering pressed visuals without changing native touch handling
+- Soften restricted Spotify card fills and assistant card fills to better match the established glass styling
+- Tighten restricted Spotify row typography slightly for Recents, Search and Library
+- Extend restricted browse geometry lower toward the dock to reduce the visible seam above the dock background
+
 # CarPlay26 v0.2.98 — Icon label recovery and diagnostics
 
 - Experimental: retain rounded native label backing at full width or when title measurement fails; round fallback glass independently of the stock corner radius. Do not replace external masks or change label text/layout. Place label material tint above its native backing. Add manual icon label capture in the running enabled shell, independent of the startup diagnostics switch. RootHide packaging retained. Toggle lifecycle cause and device behaviour remain unverified.

@@ -297,14 +297,67 @@ static void CP26SpotifyCenterNavLabel(UIView *button, UILabel *label) {
 // our iOS 26-style selection indicator. Hide ONLY that visual surface; never
 // hide the UITabBarButton itself or replace its touch/selection handlers.
 static BOOL CP26SpotifyIsNativeTabHighlight(UIView *part, UIView *button) {
-    if (!part || !button ||
-        ![NSStringFromClass(part.class) isEqualToString:@"UIView"] ||
-        part.subviews.count != 0 || part.userInteractionEnabled) return NO;
+    if (!part || !button || part.userInteractionEnabled) return NO;
+    NSString *className=NSStringFromClass(part.class);
     CGRect r=part.frame;
-    return r.size.width>=30 && r.size.width<=105 &&
-        r.size.height>=32 && r.size.height<=44 &&
-        r.origin.x>=0 && r.origin.y>=0 && r.origin.y<=8 &&
-        part.layer.cornerRadius>=6 && part.layer.cornerRadius<=11;
+    BOOL sizeOK=r.size.width>=28 && r.size.width<=110 &&
+        r.size.height>=26 && r.size.height<=46 &&
+        r.origin.x>=-4 && r.origin.y>=-2 && r.origin.y<=10;
+    BOOL rounded=part.layer.cornerRadius>=4 && part.layer.cornerRadius<=20;
+    if ([className isEqualToString:@"UIView"] && part.subviews.count==0)
+        return sizeOK && rounded;
+    return sizeOK && ([part isKindOfClass:UIVisualEffectView.class] ||
+        [className containsString:@"VisualEffect"] ||
+        [className containsString:@"Selection"] ||
+        [className containsString:@"Highlight"]);
+}
+
+static BOOL CP26SpotifyShouldSuppressNativeTabPart(UIView *part, UIView *button) {
+    if (!part || !button || part.hidden || part.alpha<=.001) return NO;
+    NSString *className=NSStringFromClass(part.class);
+    if ([className isEqualToString:@"UITabBarButtonLabel"] ||
+        [className isEqualToString:@"UITabBarSwappableImageView"] ||
+        [part isKindOfClass:UILabel.class] || [part isKindOfClass:UIImageView.class]) return NO;
+    if (CP26SpotifyIsNativeTabHighlight(part,button)) return YES;
+    CGRect r=part.frame;
+    BOOL sizeOK=r.size.width>=28 && r.size.width<=110 &&
+        r.size.height>=24 && r.size.height<=46 &&
+        r.origin.x>=-4 && r.origin.y>=-4 && r.origin.y<=12;
+    if (!sizeOK) return NO;
+    return [className containsString:@"Pill"] || [className containsString:@"Selection"] ||
+        [className containsString:@"Highlight"] || [className containsString:@"VisualEffect"] ||
+        ([part isKindOfClass:UIControl.class] && !part.userInteractionEnabled) ||
+        ([part isKindOfClass:UIView.class] && part.layer.cornerRadius>=4 && part.layer.cornerRadius<=22 && part.subviews.count<=2);
+}
+
+static void CP26SpotifySuppressNativeTabParts(UIView *root, UIView *button, NSUInteger depth) {
+    if (!root || depth>3) return;
+    for (UIView *part in root.subviews) {
+        if (CP26SpotifyShouldSuppressNativeTabPart(part,button)) {
+            CP26SpotifyRememberNavPart(part);
+            if (!part.hidden) part.hidden=YES;
+            if (part.alpha!=0) part.alpha=0;
+        }
+        CP26SpotifySuppressNativeTabParts(part,button,depth+1);
+    }
+}
+
+static void CP26SpotifyClearPressedSelection(UITabBar *bar) {
+    if (!bar || !objc_getAssociatedObject(bar,CP26SpotifyNavPillKey)) return;
+    NSArray<UIView *> *buttons=CP26SpotifyNavButtons(bar);
+    for (UIView *button in buttons) {
+        CP26SpotifySuppressNativeTabParts(button,button,0);
+        if ([button isKindOfClass:UIControl.class]) {
+            UIControl *control=(UIControl *)button;
+            if (control.highlighted) {
+                [control setNeedsLayout];
+                [control layoutIfNeeded];
+            }
+        }
+    }
+    UIView *pill=objc_getAssociatedObject(bar,CP26SpotifyNavPillKey);
+    UIView *pressed=[pill viewWithTag:2];
+    pressed.hidden=YES;
 }
 
 static void CP26SpotifyHideNativeTabHighlights(UIView *button) {
@@ -314,14 +367,7 @@ static void CP26SpotifyHideNativeTabHighlights(UIView *button) {
     UIView *parent=button.superview;
     if (![parent isKindOfClass:UITabBar.class] ||
         !objc_getAssociatedObject(parent,CP26SpotifyNavPillKey)) return;
-    for (UIView *part in button.subviews) {
-        if (!CP26SpotifyIsNativeTabHighlight(part,button)) continue;
-        CP26SpotifyRememberNavPart(part);
-        // Some UIKit touch-state updates change hidden; some animate alpha.
-        // Suppress both while enabled, then restore both from our snapshot.
-        if (!part.hidden) part.hidden=YES;
-        if (part.alpha!=0) part.alpha=0;
-    }
+    CP26SpotifySuppressNativeTabParts(button,button,0);
 }
 
 static void CP26SpotifyUpdateNavBar(UITabBar *bar) {
@@ -510,6 +556,7 @@ static void CP26SpotifyUpdateNavBar(UITabBar *bar) {
             }
         }
     }
+    CP26SpotifyClearPressedSelection(bar);
     CP26SpotifyNavMutating=NO;
 }
 
@@ -635,7 +682,17 @@ static void CP26SpotifyHostAskShell(void) {
     %orig;
     // Let UIKit commit the new selection before repositioning our capsule.
     dispatch_async(dispatch_get_main_queue(), ^{
-        CP26SpotifyUpdateNavBar((UITabBar *)self);
+        UITabBar *bar=(UITabBar *)self;
+        CP26SpotifyUpdateNavBar(bar);
+        CP26SpotifyClearPressedSelection(bar);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.05*NSEC_PER_SEC)),dispatch_get_main_queue(), ^{
+            CP26SpotifyUpdateNavBar(bar);
+            CP26SpotifyClearPressedSelection(bar);
+        });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.22*NSEC_PER_SEC)),dispatch_get_main_queue(), ^{
+            CP26SpotifyUpdateNavBar(bar);
+            CP26SpotifyClearPressedSelection(bar);
+        });
     });
 }
 %end

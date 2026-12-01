@@ -61,7 +61,7 @@ static void PaintRestrictedCell(UITableViewCell *cell) {
         s=[CP26RestrictedCell new]; s.fills=[NSMapTable weakToStrongObjectsMapTable];
         objc_setAssociatedObject(cell,&restrictedCellKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    UIColor *tint=[UIColor.labelColor colorWithAlphaComponent:.15];
+    UIColor *tint=[UIColor.labelColor colorWithAlphaComponent:(cell.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark ? .13 : .11)];
     UIBackgroundConfiguration *bg=cell.backgroundConfiguration;
     if (s.appliedConfig && [bg isEqual:s.appliedConfig]) return;
     if (bg && !bg.customView && NeutralFill(bg.backgroundColor,cell.traitCollection)) {
@@ -181,8 +181,8 @@ void CP26UpdateRestrictedBrowse(UITableView *table, BOOL enabled) {
         right-=12*u;
     }
     CGFloat textW=MAX(1,right-textX);
-    _title.font=[UIFont systemFontOfSize:12.5*u weight:UIFontWeightMedium];
-    _detail.font=[UIFont systemFontOfSize:9.2*u];
+    _title.font=[UIFont systemFontOfSize:11.8*u weight:UIFontWeightMedium];
+    _detail.font=[UIFont systemFontOfSize:8.9*u];
     _title.frame=CGRectMake(textX,_detail.hidden ? 0 : h/2-14*u,textW,_detail.hidden ? h : 16*u);
     _detail.frame=CGRectMake(textX,h/2+2*u,textW,12.5*u);
     CGFloat progressWidth=MIN(textW,56*u);
@@ -405,7 +405,7 @@ void CP26UpdateBrowseTable(UITableView *table, NSUInteger tab, BOOL compactHeade
     }
     CGRect visible=[table convertRect:table.bounds toView:window];
     CGFloat nativeBottom=CGRectGetHeight(window.bounds)-CGRectGetMaxY(visible);
-    CGFloat desiredBottom=CGRectGetHeight(window.bounds)-43*u;
+    CGFloat desiredBottom=CGRectGetHeight(window.bounds)-42*u;
     if (nativeBottom>=33*u && nativeBottom<=53*u &&
         CGRectGetMaxY([table.superview convertRect:table.superview.bounds toView:window])>=desiredBottom) {
         visible.size.height=desiredBottom-CGRectGetMinY(visible);
@@ -462,7 +462,7 @@ void CP26UpdateBrowseTable(UITableView *table, NSUInteger tab, BOOL compactHeade
                 if (![s.assistantBackgrounds objectForKey:cell])
                     [s.assistantBackgrounds setObject:(id)cell.backgroundConfiguration ?: NSNull.null forKey:cell];
                 UIBackgroundConfiguration *bg=[UIBackgroundConfiguration clearConfiguration];
-                bg.backgroundColor=[UIColor.labelColor colorWithAlphaComponent:.13]; bg.cornerRadius=16*u;
+                bg.backgroundColor=[UIColor.labelColor colorWithAlphaComponent:(cell.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark ? .12 : .10)]; bg.cornerRadius=16*u;
                 if (![cell.backgroundConfiguration isEqual:bg]) cell.backgroundConfiguration=bg;
             } else { RestoreAssistant(s,cell); if (tab==CP26BrowseDetail) ClearNativeRow(cell); }
         }
