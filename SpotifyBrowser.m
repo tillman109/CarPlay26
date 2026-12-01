@@ -11,6 +11,7 @@ static char restrictedKey, restrictedCellKey;
 @interface CP26RestrictedCell : NSObject
 @property(nonatomic,strong) NSMapTable<UIView *, NSArray *> *fills;
 @property(nonatomic,strong) UIBackgroundConfiguration *originalConfig, *appliedConfig;
+@property(nonatomic,strong) NSMapTable<UILabel *, NSArray *> *labels;
 @end
 @implementation CP26RestrictedCell
 @end
@@ -30,6 +31,10 @@ static void RestoreRestrictedCell(UITableViewCell *cell) {
     objc_setAssociatedObject(cell,&restrictedCellKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (s.appliedConfig && [cell.backgroundConfiguration isEqual:s.appliedConfig])
         cell.backgroundConfiguration=s.originalConfig;
+    for (UILabel *label in s.labels.keyEnumerator.allObjects) {
+        NSArray *pair=[s.labels objectForKey:label];
+        if ([label.font isEqual:pair[1]]) label.font=pair[0];
+    }
     for (UIView *v in s.fills.keyEnumerator.allObjects) {
         NSArray *pair=[s.fills objectForKey:v];
         if ([v.backgroundColor isEqual:pair[1]]) v.backgroundColor=pair[0];
@@ -47,23 +52,56 @@ static BOOL NeutralFill(UIColor *color, UITraitCollection *traits) {
 static BOOL PaintRestrictedFill(CP26RestrictedCell *s, UIView *v, UIColor *tint) {
     if (!v) return NO;
     NSArray *prior=[s.fills objectForKey:v];
-    if (prior && [v.backgroundColor isEqual:prior[1]]) return YES;
+    if (prior && [v.backgroundColor isEqual:prior[1]]) {
+        if (![prior[1] isEqual:tint]) { [s.fills setObject:@[prior[0],tint] forKey:v]; v.backgroundColor=tint; }
+        return YES;
+    }
     if (!NeutralFill(v.backgroundColor,v.traitCollection)) return NO;
     [s.fills setObject:@[v.backgroundColor,tint] forKey:v];
     v.backgroundColor=tint;
     return YES;
 }
+static BOOL RestrictedCellClass(UITableViewCell *cell) {
+    return [cell isKindOfClass:NSClassFromString(@"CPSImageRowCell")] ||
+        [cell isKindOfClass:NSClassFromString(@"CPSTableCell")] ||
+        [NSStringFromClass(cell.class) hasPrefix:@"CPSAssistant"];
+}
+
+// Only native text labels; keep their frames, actions, and visibility intact.
+static void PaintRestrictedLabels(CP26RestrictedCell *s, UIView *view, NSUInteger depth) {
+    if (!view || depth>4 || view.hidden || view.alpha<.01) return;
+    if ([view isKindOfClass:UIControl.class]) return;
+    if ([view isKindOfClass:UILabel.class]) {
+        UILabel *label=(UILabel *)view;
+        if (![NSStringFromClass(label.class) isEqualToString:@"UITableViewLabel"] ||
+            !label.font || !label.textColor) return;
+        NSArray *old=[s.labels objectForKey:label];
+        UIFont *original=old && [label.font isEqual:old[1]] ? old[0] : label.font;
+        UIFont *font=[original fontWithSize:MIN(original.pointSize,14.0)];
+        [s.labels setObject:@[original,font] forKey:label];
+        if (![label.font isEqual:font]) label.font=font;
+        return;
+    }
+    for (UIView *child in view.subviews) PaintRestrictedLabels(s,child,depth+1);
+}
 static void PaintRestrictedCell(UITableViewCell *cell) {
-    if (![cell isKindOfClass:NSClassFromString(@"CPSImageRowCell")]) return;
+    if (!RestrictedCellClass(cell) || cell.hidden) return;
     if (cell.highlighted || cell.selected || cell.focused) { RestoreRestrictedCell(cell); return; }
     CP26RestrictedCell *s=objc_getAssociatedObject(cell,&restrictedCellKey);
     if (!s) {
         s=[CP26RestrictedCell new]; s.fills=[NSMapTable weakToStrongObjectsMapTable];
+        s.labels=[NSMapTable weakToStrongObjectsMapTable];
         objc_setAssociatedObject(cell,&restrictedCellKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    UIColor *tint=[UIColor.labelColor colorWithAlphaComponent:(cell.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark ? .13 : .11)];
+    BOOL dark=cell.window.windowScene.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
+    UIColor *ink=dark ? UIColor.whiteColor : UIColor.blackColor;
+    UIColor *tint=[ink colorWithAlphaComponent:dark ? .12 : .10];
+    PaintRestrictedLabels(s,cell.contentView,0);
     UIBackgroundConfiguration *bg=cell.backgroundConfiguration;
-    if (s.appliedConfig && [bg isEqual:s.appliedConfig]) return;
+    if (s.appliedConfig && [bg isEqual:s.appliedConfig]) {
+        if (![bg.backgroundColor isEqual:tint]) { UIBackgroundConfiguration *paint=[bg copy]; paint.backgroundColor=tint; cell.backgroundConfiguration=paint; s.appliedConfig=cell.backgroundConfiguration; }
+        return;
+    }
     if (bg && !bg.customView && NeutralFill(bg.backgroundColor,cell.traitCollection)) {
         s.originalConfig=bg;
         UIBackgroundConfiguration *paint=[bg copy]; paint.backgroundColor=tint;
@@ -130,7 +168,7 @@ void CP26UpdateRestrictedBrowse(UITableView *table, BOOL enabled) {
         RestoreRestrictedCell(cell); [s.cells removeObject:cell];
     }
     for (UITableViewCell *cell in visible) {
-        if (![cell isKindOfClass:NSClassFromString(@"CPSImageRowCell")]) continue;
+        if (!RestrictedCellClass(cell) || cell.hidden) continue;
         [s.cells addObject:cell]; PaintRestrictedCell(cell);
     }
     s.applying=NO;
@@ -535,7 +573,7 @@ void CP26BrowseReport(NSMutableString *report) {
             CP26RestrictedCell *face=objc_getAssociatedObject(cell,&restrictedCellKey);
             if (face.appliedConfig || face.fills.count) painted++;
         }
-        [report appendFormat:@"RESTRICTED HOME cosmeticOnly=1 gradient=%d nativeRows=%lu styledCards=%lu\n",
+        [report appendFormat:@"RESTRICTED BROWSE cosmeticOnly=1 gradient=%d nativeRows=%lu styledCards=%lu\n",
             t.backgroundView==s.canvas,(unsigned long)t.visibleCells.count,(unsigned long)painted];
     }
     for (UITableView *t in tables.allObjects) {

@@ -18,6 +18,14 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
+			<string>v0.2.101 — Restricted Spotify browse styling</string>
+			<key>footerText</key>
+			<string>Experimental: extend restricted background, card tint and native label styling across all four root tabs. Preserve native row geometry, touch targets and driving limits. Device testing required.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
 			<string>v0.2.100 — Spotify diagnostic and visual stabilization</string>
 			<key>footerText</key>
 			<string>Experimental: stabilize tab label positioning, fill restricted Home bottom strip without changing native list geometry, and retry report capture. Device testing required.</string>

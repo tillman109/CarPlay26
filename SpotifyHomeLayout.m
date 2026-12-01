@@ -487,6 +487,19 @@ BOOL CP26IsBrowseDetail(UIViewController *list) {
     }
     return NO;
 }
+// Restricted mode uses native cells only; identify the selected root without
+// querying list models or modifying the native restriction state.
+static BOOL RestrictedRoot(UIViewController *list) {
+    UITabBarController *tabs=list.tabBarController;
+    if (!HostClass(tabs,@"CPSTabBarViewController") || tabs.viewControllers.count!=4) return NO;
+    UIViewController *selected=tabs.selectedViewController;
+    if (selected==list && list) return YES;
+    if ([selected isKindOfClass:UINavigationController.class]) {
+        UINavigationController *nav=(UINavigationController *)selected;
+        return list && nav.topViewController==list && nav.viewControllers.firstObject==list;
+    }
+    return NO;
+}
 static NSUInteger BrowseTab(UITableView *table) {
     if (!CP26HomeEnabled || !CarWindow(table.window) || Limited(table) ||
         table.window.bounds.size.width > table.window.bounds.size.height ||
@@ -1141,9 +1154,9 @@ void CP26HomeTableLayout(UITableView *table) {
         CP26HomeSession *parked=objc_getAssociatedObject(table,&sessionKey);
         if (parked) Detach(parked);
         CP26UpdateBrowseTable(table,NSNotFound,NO);
-        // Paint only the native Home presentation. Never enter custom row,
+        // Paint only the selected native root presentation. Never enter custom row,
         // model, height or touch handling while CarPlay is limiting lists.
-        CP26UpdateRestrictedBrowse(table,CarWindow(table.window) && HomeTabs(owner)!=nil);
+        CP26UpdateRestrictedBrowse(table,CarWindow(table.window) && RestrictedRoot(owner));
         return;
     }
     CP26UpdateRestrictedBrowse(table,NO);
@@ -1174,7 +1187,7 @@ void CP26HomeTableLayout(UITableView *table) {
 void CP26HomeListAppeared(UIViewController *vc) {
     if (!CP26HomeEnabled || !NSThread.isMainThread || !CarWindow(vc.viewIfLoaded.window)) return;
     UITableView *table = NativeTable(vc);
-    if (Limited(table) && HomeTabs(vc)) { CP26HomeTableLayout(table); return; }
+    if (Limited(table) && RestrictedRoot(vc)) { CP26HomeTableLayout(table); return; }
     CP26HomeSession *home = table ? Session(table) : nil;
     if (home) {
         CancelRequest(home);

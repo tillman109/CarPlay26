@@ -1,3 +1,8 @@
+# CarPlay26 v0.2.101 — Restricted Spotify browse styling
+
+- Extend cosmetic-only restricted styling to selected root tabs, including native CPSTableCell rows. Preserve native row geometry, selection, restrictions and actions.
+- Apply adaptive translucent fills, smaller native label typography and existing bottom gradient continuation. Device verification required.
+
 # CarPlay26 v0.2.100 — Spotify diagnostic and visual stabilization
 
 - Recenter native tab labels without position or bounds animations after selection and highlight updates; avoid forcing nested layout during the press cleanup.
