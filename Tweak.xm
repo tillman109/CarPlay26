@@ -1,4 +1,6 @@
 #import "CommunicationAppearance.h"
+#import "BadgeRelay.h"
+#import <notify.h>
 #import "SpotifyReference.h"
 #import <Foundation/Foundation.h>
 #import <CoreFoundation/CoreFoundation.h>
@@ -1435,27 +1437,23 @@ static void CP26CaptureShortcutProbe(NSOrderedSet<UIWindow *> *windows) {
     }
 }
 
-// Experimental badge renderer: only replace a visible native badge when a
-// numeric count is available from its own view or owning icon/button.
+// Dock-only renderer. The launcher grid is never modified or masked here.
 static NSMapTable<UIView *, CAShapeLayer *> *CP26Trails;
 static const void *CP26TrailMaskKey = &CP26TrailMaskKey;
-static NSInteger CP26ReadBadgeCount(id object) {
-    for (NSString *key in @[@"badgeCount", @"badgeValue", @"badgeNumber", @"badgeText"]) {
-        if (![object respondsToSelector:NSSelectorFromString(key)]) continue;
-        @try {
-            id value = [object valueForKey:key];
-            if ([value isKindOfClass:NSNumber.class]) {
-                double n = [value doubleValue];
-                if (isfinite(n) && n >= 0 && n <= NSIntegerMax / 2 && floor(n) == n) return (NSInteger)n;
-            } else if ([value isKindOfClass:NSString.class]) {
-                NSScanner *scanner = [NSScanner scannerWithString:value];
-                NSInteger n = 0;
-                if ([scanner scanInteger:&n] && scanner.isAtEnd && n >= 0) return n;
-            }
-        } @catch (__unused NSException *exception) {}
-    }
-    return -1;
+static NSString *CP26BadgeSummary;
+
+static NSInteger CP26RelayedMessagesCount(void) {
+    static int token = NOTIFY_TOKEN_INVALID;
+    if (token == NOTIFY_TOKEN_INVALID && notify_register_check(CP26_BADGE_STATE, &token) != NOTIFY_STATUS_OK) return -1;
+    // Reuse the existing two-second shell timer; no new timer in SpringBoard.
+    notify_post(CP26_BADGE_REQUEST);
+    uint64_t state = 0;
+    if (notify_get_state(token, &state) != NOTIFY_STATUS_OK) return -1;
+    uint32_t encoded = (uint32_t)state;
+    NSTimeInterval age = NSDate.date.timeIntervalSince1970 - (double)(state >> 32);
+    return encoded && encoded <= (uint32_t)INT32_MAX + 1U && age >= 0 && age <= 6 ? (NSInteger)encoded - 1 : -1;
 }
+
 static void CP26RemoveTrail(UIView *badge) {
     CAShapeLayer *trail = [CP26Trails objectForKey:badge];
     [trail removeFromSuperlayer];
@@ -1464,69 +1462,134 @@ static void CP26RemoveTrail(UIView *badge) {
     objc_setAssociatedObject(badge, CP26TrailMaskKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [CP26Trails removeObjectForKey:badge];
 }
-static void CP26ScanTrails(UIView *v, UIView *owner, NSHashTable *seen, NSUInteger depth, NSUInteger *budget) {
-    if (!v || depth > 24 || !*budget || v.hidden || v.alpha <= .05) return;
-    --*budget;
-    if (Named(v,@"DBIconView") || Named(v,@"DBAppDockButton")) owner = v;
-    NSString *name = NSStringFromClass(v.class);
-    CGFloat w = v.bounds.size.width, h = v.bounds.size.height;
-    if (owner && owner != v && [name rangeOfString:@"Badge" options:NSCaseInsensitiveSearch].location != NSNotFound &&
-        w >= 5 && h >= 5 && w <= 40 && h <= 40 && v.superview) {
-        NSInteger count = CP26ReadBadgeCount(v);
-        if (count < 0) count = CP26ReadBadgeCount(owner);
-        CALayer *ourMask = objc_getAssociatedObject(v, CP26TrailMaskKey);
-        // Do not replace an existing native mask or infer counts from a dot.
-        if (count >= 2 && (!v.layer.mask || v.layer.mask == ourMask)) {
-            [seen addObject:v];
-            CAShapeLayer *trail = [CP26Trails objectForKey:v];
-            if (!trail) {
-                trail = [CAShapeLayer layer];
-                trail.name = @"CarPlay26.DotTrail";
-                [CP26Trails setObject:trail forKey:v];
-            }
-            [CATransaction begin]; [CATransaction setDisableActions:YES];
-            if (!ourMask) {
-                ourMask = [CALayer layer];
-                objc_setAssociatedObject(v, CP26TrailMaskKey, ourMask, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            }
-            ourMask.frame = v.bounds;
-            v.layer.mask = ourMask;
-            CGRect r = [v convertRect:v.bounds toView:v.superview];
-            trail.frame = v.superview.bounds;
-            CGFloat d = MIN(w,h)*.58, step = d*1.12;
-            NSInteger n = MIN(count,5);
-            UIBezierPath *path = [UIBezierPath bezierPath];
-            // Arc from the top edge toward the right edge, centered on stock badge.
-            for (NSInteger i=0; i<n; i++) {
-                CGFloat a = (i-(n-1)*.5)*.55 - M_PI_4;
-                CGFloat radius = step/.55;
-                CGFloat x = CGRectGetMidX(r) + radius*(cos(a)-cos(-M_PI_4));
-                CGFloat y = CGRectGetMidY(r) + radius*(sin(a)-sin(-M_PI_4));
-                [path appendPath:[UIBezierPath bezierPathWithOvalInRect:CGRectMake(x-d/2,y-d/2,d,d)]];
-            }
-            trail.path = path.CGPath;
-            trail.fillColor = UIColor.systemRedColor.CGColor;
-            if (trail.superlayer != v.superview.layer) {
-                [trail removeFromSuperlayer];
-                [v.superview.layer insertSublayer:trail above:v.layer];
-            }
-            [CATransaction commit];
-            return;
-        }
-        CP26RemoveTrail(v);
+
+static BOOL CP26BadgeGeometry(UIView *v, UIView *button) {
+    if (!v || v == button || ![v isDescendantOfView:button] || !v.window) return NO;
+    for (UIView *p = v; p; p = p.superview) {
+        if (!Visible(p)) return NO;
+        if (p == button) break;
     }
-    for (UIView *child in v.subviews) CP26ScanTrails(child,owner,seen,depth+1,budget);
+    CGRect r = [v convertRect:v.bounds toView:button];
+    CGFloat width = r.size.width, height = r.size.height;
+    return ValidRect(r) && width >= 4 && height >= 4 && width <= 32 && height <= 32 &&
+        width / height >= .65 && width / height <= 1.5 &&
+        CGRectGetMidX(r) >= CGRectGetMidX(button.bounds) && CGRectGetMidY(r) <= CGRectGetMidY(button.bounds) &&
+        CGRectIntersectsRect(r, CGRectInset(button.bounds, -10, -10));
 }
-static void CP26RefreshTrails(NSOrderedSet<UIWindow *> *windows) {
-    if (!CP26Trails) CP26Trails = [NSMapTable weakToStrongObjectsMapTable];
-    NSHashTable *seen = [NSHashTable weakObjectsHashTable];
-    for (UIWindow *w in windows) {
-        if (w.hidden || ![w.windowScene.session.role isEqualToString:@"UIWindowSceneSessionRoleCarPlay"]) continue;
-        NSUInteger budget = 1800;
-        CP26ScanTrails(w,nil,seen,0,&budget);
+
+static BOOL CP26SolidRedDot(UIView *v) {
+    if (v.subviews.count || v.layer.cornerRadius < MIN(v.bounds.size.width,v.bounds.size.height)*.32) return NO;
+    UIColor *color = v.backgroundColor;
+    if (!color && v.layer.backgroundColor) color = [UIColor colorWithCGColor:v.layer.backgroundColor];
+    CGFloat r=0,g=0,b=0,a=0;
+    return [color getRed:&r green:&g blue:&b alpha:&a] && r > .65 && r > g+.25 && r > b+.25 && a > .6;
+}
+
+static void CP26FindDockBadge(UIView *v, UIView *button, NSMutableArray<UIView *> *named,
+                              NSMutableArray<UIView *> *red, NSMutableString *inventory, NSUInteger depth, NSUInteger *budget) {
+    if (!v || !*budget || depth > 10) return;
+    --*budget;
+    if (v != button) {
+        NSString *name = NSStringFromClass(v.class);
+        if (inventory && inventory.length < 1200) [inventory appendFormat:@" %@(%0.0fx%0.0f,%@)",name,v.bounds.size.width,v.bounds.size.height,Visible(v)?@"visible":@"hidden"];
+        if (CP26BadgeGeometry(v,button)) {
+            if ([name rangeOfString:@"badge" options:NSCaseInsensitiveSearch].location != NSNotFound ||
+                [name rangeOfString:@"notificationIndicator" options:NSCaseInsensitiveSearch].location != NSNotFound) {
+                [named addObject:v]; return;
+            }
+            if (CP26SolidRedDot(v)) [red addObject:v];
+        }
     }
+    for (UIView *child in v.subviews) CP26FindDockBadge(child,button,named,red,inventory,depth+1,budget);
+}
+
+static UIView *CP26DockBadge(UIView *button, NSMutableString *inventory) {
+    for (NSString *key in @[@"badgeView",@"notificationBadgeView",@"notificationIndicatorView",@"badgeImageView",@"badgeDotView"]) {
+        id view = CP26BadgeObject(button,key,nil);
+        if ([view isKindOfClass:UIView.class] && CP26BadgeGeometry(view,button)) return view;
+    }
+    NSMutableArray<UIView *> *named = [NSMutableArray array], *red = [NSMutableArray array];
+    NSUInteger budget = 100;
+    CP26FindDockBadge(button,button,named,red,inventory,0,&budget);
+    if (named.count == 1) return named.firstObject;
+    if (!named.count && red.count == 1) return red.firstObject;
+    return nil; // Ambiguous geometry: leave native badge alone.
+}
+
+static BOOL CP26DrawTrail(UIView *badge, UIWindow *window, NSInteger count) {
+    CALayer *mask = objc_getAssociatedObject(badge, CP26TrailMaskKey);
+    if (badge.layer.mask && badge.layer.mask != mask) return NO;
+    CGRect r = [badge convertRect:badge.bounds toView:window];
+    if (!ValidRect(r)) return NO;
+    CGFloat d = MIN(r.size.width,r.size.height)*.60;
+    CGFloat radius = d*1.18/.60;
+    NSInteger n = MIN(count,5);
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    for (NSInteger i=0; i<n; i++) {
+        CGFloat a = (i-(n-1)*.5)*.60 - M_PI_4;
+        CGFloat x = CGRectGetMidX(r)+radius*(cos(a)-cos(-M_PI_4));
+        CGFloat y = CGRectGetMidY(r)+radius*(sin(a)-sin(-M_PI_4));
+        [path appendPath:[UIBezierPath bezierPathWithOvalInRect:CGRectMake(x-d/2,y-d/2,d,d)]];
+    }
+    // Keep the arc within the dock window, even when the native icon clips its children.
+    CGRect safe = CGRectInset(window.bounds,1,1), p = path.bounds;
+    if (!ValidRect(safe) || p.size.width > safe.size.width || p.size.height > safe.size.height) return NO;
+    CGFloat dx = MAX(CGRectGetMinX(safe)-CGRectGetMinX(p),0) + MIN(CGRectGetMaxX(safe)-CGRectGetMaxX(p),0);
+    CGFloat dy = MAX(CGRectGetMinY(safe)-CGRectGetMinY(p),0) + MIN(CGRectGetMaxY(safe)-CGRectGetMaxY(p),0);
+    [path applyTransform:CGAffineTransformMakeTranslation(dx,dy)];
+    CAShapeLayer *trail = [CP26Trails objectForKey:badge];
+    if (!trail) {
+        trail = [CAShapeLayer layer]; trail.name = @"CarPlay26.DotTrail";
+        [CP26Trails setObject:trail forKey:badge];
+    }
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    if (!mask) {
+        mask = [CALayer layer];
+        objc_setAssociatedObject(badge,CP26TrailMaskKey,mask,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    mask.frame = badge.bounds; badge.layer.mask = mask;
+    trail.frame = window.bounds;
+    trail.path = path.CGPath; trail.fillColor = UIColor.systemRedColor.CGColor;
+    if (trail.superlayer != window.layer) { [trail removeFromSuperlayer]; [window.layer addSublayer:trail]; }
+    [CATransaction commit];
+    return YES;
+}
+
+static void CP26RefreshTrails(NSOrderedSet<UIWindow *> *windows) {
+    // Strong keys only until the next bounded scan: removed views cannot orphan a trail.
+    if (!CP26Trails) CP26Trails = [NSMapTable strongToStrongObjectsMapTable];
+    NSHashTable *seen = [NSHashTable weakObjectsHashTable];
+    NSInteger relayCount = -1;
+    BOOL requested = NO;
+    NSMutableString *summary = [NSMutableString stringWithString:@"Dot Trail: "];
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    for (UIWindow *w in windows) {
+        if (!Visible(w) || !Named(w,@"DBStatusBarWindow") || ![w.windowScene.session.role isEqualToString:@"UIWindowSceneSessionRoleCarPlay"]) continue;
+        NSMutableArray<UIControl *> *buttons = [NSMutableArray array];
+        NSUInteger budget = 250;
+        CP26ShortcutButtons(w,buttons,&budget);
+        for (UIControl *button in buttons) {
+            if (!Visible(button) || ![CP26BadgeObject(button,@"bundleIdentifier",nil) isEqual:@"com.apple.MobileSMS"]) continue;
+            if (!requested) { requested = YES; relayCount = CP26RelayedMessagesCount(); }
+            NSMutableString *inventory = diagnosticsEnabled ? [NSMutableString string] : nil;
+            UIView *badge = CP26DockBadge(button,inventory);
+            // A native visible badge is required even with a fresh handset count.
+            // Never invent a badge when CarPlay has chosen not to show one.
+            NSInteger count = relayCount;
+            if (count < 0) count = CP26BadgeCountFrom(badge);
+            if (count < 0) count = CP26BadgeCountFrom(button);
+            BOOL drawn = badge && count >= 2 && CP26DrawTrail(badge,w,count);
+            if (drawn) [seen addObject:badge];
+            [summary appendFormat:@"Messages relay=%ld count=%ld badge=%@ result=%@",(long)relayCount,(long)count,badge?NSStringFromClass(badge.class):@"not found",drawn?@"trail":@"stock"];
+            if (!badge && inventory.length) [summary appendString:inventory];
+            [summary appendString:@"; "];
+        }
+    }
+    if (!requested) [summary appendString:@"Messages dock button not visible"];
     for (UIView *badge in CP26Trails.keyEnumerator.allObjects)
         if (![seen containsObject:badge]) CP26RemoveTrail(badge);
+    [CATransaction commit];
+    CP26BadgeSummary = [summary copy];
 }
 
 static void Refresh(void) {
@@ -1555,6 +1618,7 @@ static void Refresh(void) {
     hadWindows = active;
     if (active) connectedTicks++;
     NSMutableString *summary = [NSMutableString stringWithFormat:@"mode=%@ dockProbe=%@ dockGlass=%@ labels=%@ cards=%@ icons=%@ controls=%@ windows=%lu\n",mode,dockEnabled?@"on":@"off",dockGlassEnabled?@"on":@"off",labelsEnabled?@"on":@"off",cardsEnabled?@"on":@"off",iconsEnabled?@"on":@"off",controlsEnabled?@"on":@"off",(unsigned long)windows.count];
+    if (diagnosticsEnabled && CP26BadgeSummary) [summary appendFormat:@"%@\n",CP26BadgeSummary];
     // Capture after actual connection, not just after process startup.
     BOOL capture = diagnosticsEnabled && active && (connectedTicks == 1 || connectedTicks == 3 || connectedTicks == 8 || connectedTicks == 15 || connectedTicks == 30 || connectedTicks == 60);
     if (capture && dockEnabled) CaptureDockReport(app,windows);

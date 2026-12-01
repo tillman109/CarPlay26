@@ -1,3 +1,7 @@
+# CarPlay26 v0.2.95 — Messages dock-only Dot Trail
+
+- Experimental: leaves launcher badges completely native. Reads the Messages badge count from SpringBoard through a fresh, read-only Darwin state relay. Draws two to five dots only on a verified visible Messages dock badge; preserves the stock single dot and falls back safely for unknown counts or unsupported badge views. Adds count and badge-class diagnostics. No Spotify or layout changes.
+
 # CarPlay26 v0.2.94 — Dot Trail
 
 - Experimental: preserve stock single badges; render two to five dots when a native numeric count is available. Unknown counts remain stock.
