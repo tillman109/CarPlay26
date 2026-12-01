@@ -16,6 +16,7 @@ void CP26BrowseCellStateChanged(UITableViewCell *cell);
 UIView *CP26DockHit(UIWindow *window, CGPoint point, UIEvent *event, UIView *native);
 void CP26UpdateBrowseTable(UITableView *table, NSUInteger tab, BOOL compactHeader);
 void CP26RestoreBrowseTables(void);
+void CP26UpdateRestrictedBrowse(UITableView *table, BOOL enabled);
 BOOL CP26BrowseHasCanvas(UIWindow *window);
 NSIndexPath *CP26BrowsePathAtPoint(UITableView *table, CGPoint point, NSIndexPath *native);
 void CP26BrowseReport(NSMutableString *report);

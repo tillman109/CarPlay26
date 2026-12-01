@@ -16,7 +16,7 @@
 			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>label</key>
-			<string>Follow iPhone Appearance</string>
+			<string>Adaptive CarPlay Material</string>
 			<key>defaults</key>
 			<string>com.tillman109.carplay26</string>
 			<key>key</key>
@@ -26,7 +26,7 @@
 			<key>cellClass</key>
 			<string>CP26InfoSwitchCell</string>
 			<key>CP26Help</key>
-			<string>Uses a frosted dock background across CarPlay and follows the iPhone’s current Light or Dark appearance, including scheduled changes. Restart CarPlay Services after changing this switch</string>
+			<string>Uses a frosted dock background across CarPlay. Follows native CarPlay appearance in Automatic mode, independently of the iPhone. The Display appearance override still applies. Restart CarPlay Services after changing this switch</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -58,7 +58,7 @@
 			<key>cellClass</key>
 			<string>CP26InfoSwitchCell</string>
 			<key>CP26Help</key>
-			<string>Selects the earlier highlighted finish when Follow iPhone Appearance is off and Glass Dock is on. Restart CarPlay Services to apply</string>
+			<string>Selects the earlier highlighted finish when Adaptive CarPlay Material is off and Glass Dock is on. Restart CarPlay Services to apply</string>
 		</dict>
 		<dict>
 			<key>cell</key>

@@ -1,3 +1,9 @@
+# CarPlay26 v0.2.96 — Adaptive dock and native restricted Spotify appearance
+
+- Experimental: the adaptive frosted dock now follows native CarPlay appearance (or the existing manual Display override), not handset appearance. Existing preferences and dock layout retained.
+- Continues the Now Playing gradient into the reserved bottom region of the app window; removes that decorative strip when the player departs or lyrics take over. Actual compositor coverage requires device testing.
+- Paints the restricted native Home table and supported existing card fills without changing its rows, dimensions, model, controls, or driving restrictions. Native text, focus, and selection are retained. Existing crash protection and Messages Dot Trail retained.
+
 # CarPlay26 v0.2.95 — Messages dock-only Dot Trail
 
 - Experimental: leaves launcher badges completely native. Reads the Messages badge count from SpringBoard through a fresh, read-only Darwin state relay. Draws two to five dots only on a verified visible Messages dock badge; preserves the stock single dot and falls back safely for unknown counts or unsupported badge views. Adds count and badge-class diagnostics. No Spotify or layout changes.

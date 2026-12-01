@@ -153,7 +153,7 @@ static UIImage *ButtonImage(UIButton *b) {
 @property(nonatomic,weak) UIViewController *controller;
 @property(nonatomic,weak) UIView *host;
 @property(nonatomic,strong) UIImageView *cover;
-@property(nonatomic,strong) UIView *backdrop;
+@property(nonatomic,strong) UIView *backdrop, *dockContinuation;
 @property(nonatomic,strong) UILabel *song, *artist, *album, *elapsed, *remaining;
 @property(nonatomic,strong) UIView *rail, *fill, *thumb;
 @property(nonatomic,strong) NSMutableArray<CP26PlayerSlot *> *main, *modes;
@@ -210,6 +210,7 @@ static void Unmount(UIViewController *vc) {
     for (CP26PlayerSlot *slot in s.modes) [slot restore];
     [s.seek restore]; [s.albumTap restore];
     objc_setAssociatedObject(s.host,&hostKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [s.dockContinuation removeFromSuperview];
     [s removeFromSuperview]; [controllers removeObject:vc];
     objc_setAssociatedObject(vc,&playerKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
@@ -372,11 +373,36 @@ static NSString *ClockText(double seconds, BOOL negative) {
     }
     return shown;
 }
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (!self.window) [_dockContinuation removeFromSuperview];
+}
+- (void)updateDockContinuation {
+    UIWindow *win=self.window;
+    if (!win || win.hidden || self.hidden || self.departing || self.lyricsVisible || !PlayerFront(self.controller)) {
+        [_dockContinuation removeFromSuperview]; return;
+    }
+    CGRect body=[self convertRect:self.bounds toView:win];
+    CGFloat bottom=CGRectGetMaxY(body), edge=CGRectGetMaxY(win.bounds);
+    CGFloat height=edge-bottom;
+    // Only fill the existing reserved bottom region; do not resize the player
+    // or intercept touches. The independent native dock remains in its window.
+    if (height<1 || height>win.bounds.size.width*.15 || fabs(CGRectGetWidth(body)-CGRectGetWidth(win.bounds))>2 ||
+        fabs(CGRectGetMinX(body)-CGRectGetMinX(win.bounds))>2) {
+        [_dockContinuation removeFromSuperview]; return;
+    }
+    if (!_dockContinuation) _dockContinuation=CP26ReferenceCanvas();
+    CGRect strip=CGRectMake(CGRectGetMinX(win.bounds),bottom,CGRectGetWidth(win.bounds),height);
+    SetFrame(_dockContinuation,strip);
+    if (_dockContinuation.superview!=win) [win addSubview:_dockContinuation];
+    [_dockContinuation setNeedsLayout];
+}
 - (void)refresh {
     UIView *v=_host;
     if (!v || _departing || _applying || !self.window) return;
     _applying=YES;
-    if ([self updateLyricsPresentation]) { _applying=NO; return; }
+    if ([self updateLyricsPresentation]) { [_dockContinuation removeFromSuperview]; _applying=NO; return; }
+    [self updateDockContinuation];
     CGFloat w=self.bounds.size.width,h=self.bounds.size.height, ux=w/400,uy=h/381.5;
     id<CP26PlaybackViews> host=(id)v;
     UIView *brick=host.artworkViewBrick, *details=host.songDetailsView, *transport=host.transportControlView;
@@ -447,6 +473,7 @@ void CP26PlayerDeparting(UIViewController *vc, BOOL departing) {
     CP26PlayerSurface *s=objc_getAssociatedObject(vc,&playerKey);
     if (!s || s.departing==departing) return;
     s.departing=departing;
+    if (departing) [s.dockContinuation removeFromSuperview];
     s.userInteractionEnabled=!departing;
     UIView *outgoing=vc.viewIfLoaded;
     if (departing && !s.hidden && outgoing.window && ![s isDescendantOfView:outgoing]) {
@@ -518,7 +545,7 @@ void CP26FullPlayerReport(NSMutableString *out) {
         [out appendFormat:@"PLAYER artwork=%@ progress=%@ albumBlur=%d modeCount=%lu\n",
             NSStringFromCGRect([s.cover convertRect:s.cover.bounds toView:s.window]),
             NSStringFromCGRect([s.rail convertRect:s.rail.bounds toView:s.window]),s.cover.image!=nil,(unsigned long)s.modes.count];
-        [out appendFormat:@"LYRICS ownsPlayer=%d visibleSurface=%d\n",s.lyricsVisible,!s.hidden];
+        [out appendFormat:@"LYRICS ownsPlayer=%d visibleSurface=%d dockContinuation=%@\n",s.lyricsVisible,!s.hidden,NSStringFromCGRect(s.dockContinuation.superview ? s.dockContinuation.frame : CGRectZero)];
         if (s.lyricsVisible) continue;
         NSArray *names=@[@"previous",@"play/pause",@"next"];
         for (NSUInteger i=0;i<s.main.count;i++) CP26ReportHit(out,names[i],s.main[i].source);

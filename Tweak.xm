@@ -843,7 +843,9 @@ static BOOL ApplyDock(UIWindow *w, NSHashTable<UIView *> *keep, NSHashTable<UIVi
     if (!confirmed && !v) return NO;
     UIUserInterfaceStyle native = root.traitCollection.userInterfaceStyle;
     if (native == UIUserInterfaceStyleUnspecified) native = w.traitCollection.userInterfaceStyle;
-    UIUserInterfaceStyle theme = useHandsetDockMaterial ? CP26HandsetStyle() : Theme(native);
+    if (native == UIUserInterfaceStyleUnspecified) native = w.windowScene.traitCollection.userInterfaceStyle;
+    // Keep the frosted material option, but resolve it from CarPlay rather than the handset.
+    UIUserInterfaceStyle theme = Theme(native);
     if (theme == UIUserInterfaceStyleUnspecified) theme = native;
     if (theme == UIUserInterfaceStyleUnspecified) return NO;
     CGRect frame = useExistingDockLayout && BottomDock(w.bounds) ? CompactDockRect(root.bounds) : root.bounds;
@@ -964,6 +966,11 @@ static BOOL ProtectRegisteredDockLayer(CALayer *layer) {
 - (void)layoutSubviews {
     %orig;
     PrimeLocalDock((UIWindow *)self);
+}
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    %orig;
+    UIWindow *window=(UIWindow *)self;
+    if ([window.traitCollection hasDifferentColorAppearanceComparedToTraitCollection:previous]) PrimeLocalDock(window);
 }
 - (void)setBackgroundColor:(UIColor *)color {
     if (ProtectDockWindow((UIWindow *)self)) {

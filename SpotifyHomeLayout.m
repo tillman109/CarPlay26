@@ -1141,8 +1141,12 @@ void CP26HomeTableLayout(UITableView *table) {
         CP26HomeSession *parked=objc_getAssociatedObject(table,&sessionKey);
         if (parked) Detach(parked);
         CP26UpdateBrowseTable(table,NSNotFound,NO);
+        // Paint only the native Home presentation. Never enter custom row,
+        // model, height or touch handling while CarPlay is limiting lists.
+        CP26UpdateRestrictedBrowse(table,CarWindow(table.window) && HomeTabs(owner)!=nil);
         return;
     }
+    CP26UpdateRestrictedBrowse(table,NO);
     NSUInteger tab=BrowseTab(table);
     BOOL existingHome=tab==NSNotFound && CarWindow(table.window) && !Limited(table) && HomeTabs(owner);
     CP26UpdateBrowseTable(table,existingHome ? 0 : tab,tab!=NSNotFound && tab!=CP26BrowseDetail && CP26HasCompactHeader(owner.tabBarController.tabBar));
@@ -1187,7 +1191,10 @@ void CP26HomeListAppeared(UIViewController *vc) {
 
 void CP26HomeListDisappeared(UIViewController *vc) {
     UITableView *departing=NativeTable(vc);
-    if (departing) CP26UpdateBrowseTable(departing,NSNotFound,NO);
+    if (departing) {
+        CP26UpdateRestrictedBrowse(departing,NO);
+        CP26UpdateBrowseTable(departing,NSNotFound,NO);
+    }
     // Retain display metadata from lists the user actually visited, including
     // Recents and Library. Match by artwork only when the match is unambiguous.
     for (CP26HomeSession *s in sessions.allObjects) {

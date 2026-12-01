@@ -5,6 +5,124 @@
 
 static char browseKey, faceKey, nativeRowKey;
 static NSHashTable<UITableView *> *tables;
+static NSHashTable<UITableView *> *restrictedTables;
+static char restrictedKey, restrictedCellKey;
+
+@interface CP26RestrictedCell : NSObject
+@property(nonatomic,strong) NSMapTable<UIView *, NSArray *> *fills;
+@property(nonatomic,strong) UIBackgroundConfiguration *originalConfig, *appliedConfig;
+@end
+@implementation CP26RestrictedCell
+@end
+
+@interface CP26RestrictedTable : NSObject
+@property(nonatomic,strong) UIView *canvas, *originalBackground;
+@property(nonatomic,strong) UIColor *originalColor;
+@property(nonatomic,strong) NSHashTable<UITableViewCell *> *cells;
+@property(nonatomic) BOOL originalOpaque, applying;
+@end
+@implementation CP26RestrictedTable
+@end
+
+static void RestoreRestrictedCell(UITableViewCell *cell) {
+    CP26RestrictedCell *s=objc_getAssociatedObject(cell,&restrictedCellKey);
+    if (!s) return;
+    objc_setAssociatedObject(cell,&restrictedCellKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (s.appliedConfig && [cell.backgroundConfiguration isEqual:s.appliedConfig])
+        cell.backgroundConfiguration=s.originalConfig;
+    for (UIView *v in s.fills.keyEnumerator.allObjects) {
+        NSArray *pair=[s.fills objectForKey:v];
+        if ([v.backgroundColor isEqual:pair[1]]) v.backgroundColor=pair[0];
+    }
+}
+
+static BOOL NeutralFill(UIColor *color, UITraitCollection *traits) {
+    CGFloat r=0,g=0,b=0,a=0;
+    return color && [[color resolvedColorWithTraitCollection:traits] getRed:&r green:&g blue:&b alpha:&a] &&
+        a>.05 && MAX(r,MAX(g,b))-MIN(r,MIN(g,b))<.10;
+}
+
+// Only recolour an existing native card fill. No new cells, frame changes,
+// masks, hidden content, replacement buttons, or focus changes.
+static BOOL PaintRestrictedFill(CP26RestrictedCell *s, UIView *v, UIColor *tint) {
+    if (!v) return NO;
+    NSArray *prior=[s.fills objectForKey:v];
+    if (prior && [v.backgroundColor isEqual:prior[1]]) return YES;
+    if (!NeutralFill(v.backgroundColor,v.traitCollection)) return NO;
+    [s.fills setObject:@[v.backgroundColor,tint] forKey:v];
+    v.backgroundColor=tint;
+    return YES;
+}
+static void PaintRestrictedCell(UITableViewCell *cell) {
+    if (![cell isKindOfClass:NSClassFromString(@"CPSImageRowCell")]) return;
+    if (cell.highlighted || cell.selected || cell.focused) { RestoreRestrictedCell(cell); return; }
+    CP26RestrictedCell *s=objc_getAssociatedObject(cell,&restrictedCellKey);
+    if (!s) {
+        s=[CP26RestrictedCell new]; s.fills=[NSMapTable weakToStrongObjectsMapTable];
+        objc_setAssociatedObject(cell,&restrictedCellKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    UIColor *tint=[UIColor.labelColor colorWithAlphaComponent:.15];
+    UIBackgroundConfiguration *bg=cell.backgroundConfiguration;
+    if (s.appliedConfig && [bg isEqual:s.appliedConfig]) return;
+    if (bg && !bg.customView && NeutralFill(bg.backgroundColor,cell.traitCollection)) {
+        s.originalConfig=bg;
+        UIBackgroundConfiguration *paint=[bg copy]; paint.backgroundColor=tint;
+        cell.backgroundConfiguration=paint; s.appliedConfig=cell.backgroundConfiguration;
+        return;
+    }
+    // Different iOS 16 hosts use either the background view or a rounded
+    // content container. Keep its existing geometry and all native subviews.
+    if (PaintRestrictedFill(s,cell.backgroundView,tint)) return;
+    for (UIView *parent in @[cell,cell.contentView]) for (UIView *v in parent.subviews) {
+        if (v==cell.contentView || v==cell.backgroundView || v==cell.selectedBackgroundView ||
+            [v isKindOfClass:UIControl.class] || [v isKindOfClass:UILabel.class] ||
+            [v isKindOfClass:UIImageView.class] || [v isKindOfClass:UIVisualEffectView.class]) continue;
+        if (v.layer.cornerRadius>0 && v.bounds.size.width>=cell.bounds.size.width*.60 &&
+            v.bounds.size.height>=cell.bounds.size.height*.60 && PaintRestrictedFill(s,v,tint)) return;
+    }
+    if (!PaintRestrictedFill(s,cell.contentView,tint)) PaintRestrictedFill(s,cell,tint);
+}
+
+void CP26UpdateRestrictedBrowse(UITableView *table, BOOL enabled) {
+    if (!table) return;
+    CP26RestrictedTable *s=objc_getAssociatedObject(table,&restrictedKey);
+    if (s.applying) return;
+    if (!enabled || !table.window) {
+        if (!s) return;
+        s.applying=YES;
+        for (UITableViewCell *cell in s.cells.allObjects) RestoreRestrictedCell(cell);
+        if (table.backgroundView==s.canvas) table.backgroundView=s.originalBackground;
+        if ([table.backgroundColor isEqual:UIColor.clearColor]) table.backgroundColor=s.originalColor;
+        if (!table.opaque) table.opaque=s.originalOpaque;
+        CP26SpotifyAppearance(table,NO);
+        objc_setAssociatedObject(table,&restrictedKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [restrictedTables removeObject:table];
+        return;
+    }
+    if (!s) {
+        s=[CP26RestrictedTable new]; s.canvas=CP26ReferenceCanvas();
+        s.originalBackground=table.backgroundView; s.originalColor=table.backgroundColor; s.originalOpaque=table.opaque;
+        s.cells=[NSHashTable weakObjectsHashTable];
+        objc_setAssociatedObject(table,&restrictedKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (!restrictedTables) restrictedTables=[NSHashTable weakObjectsHashTable];
+        [restrictedTables addObject:table];
+    }
+    s.applying=YES;
+    CP26SpotifyAppearance(table,YES);
+    if (table.backgroundView!=s.canvas) { s.originalBackground=table.backgroundView; table.backgroundView=s.canvas; }
+    if (![table.backgroundColor isEqual:UIColor.clearColor]) { s.originalColor=table.backgroundColor; table.backgroundColor=UIColor.clearColor; }
+    if (table.opaque) table.opaque=NO;
+    NSArray *visible=table.visibleCells;
+    for (UITableViewCell *cell in s.cells.allObjects) if (![visible containsObject:cell]) {
+        RestoreRestrictedCell(cell); [s.cells removeObject:cell];
+    }
+    for (UITableViewCell *cell in visible) {
+        if (![cell isKindOfClass:NSClassFromString(@"CPSImageRowCell")]) continue;
+        [s.cells addObject:cell]; PaintRestrictedCell(cell);
+    }
+    s.applying=NO;
+}
+
 
 @interface CP26ListFace : UIView
 @property(nonatomic,strong) UIImageView *cover, *accessory, *playing;
@@ -111,11 +229,12 @@ static void ClearNativeRow(UITableViewCell *cell) {
     cell.opaque=NO;
     if (![cell.backgroundColor isEqual:UIColor.clearColor]) cell.backgroundColor=UIColor.clearColor;
 }
-void CP26BrowseCellReused(UITableViewCell *cell) { RestoreFace(cell); RestoreNativeRow(cell); }
+void CP26BrowseCellReused(UITableViewCell *cell) { RestoreRestrictedCell(cell); RestoreFace(cell); RestoreNativeRow(cell); }
 void CP26BrowseCellStateChanged(UITableViewCell *cell) {
     CP26ListFace *face=objc_getAssociatedObject(cell,&faceKey);
     [face setNeedsLayout];
     if (objc_getAssociatedObject(cell,&nativeRowKey)) ClearNativeRow(cell);
+    if (objc_getAssociatedObject(cell,&restrictedCellKey) && (cell.highlighted || cell.selected || cell.focused)) RestoreRestrictedCell(cell);
 }
 
 static void SuppressNativePart(CP26ListFace *face, UIView *view, UIView *accessory) {
@@ -388,11 +507,24 @@ BOOL CP26BrowseHasCanvas(UIWindow *window) {
 }
 void CP26RefreshBrowseGeometry(void) {
     for (UITableView *t in tables.allObjects) [t setNeedsLayout];
+    for (UITableView *t in restrictedTables.allObjects) [t setNeedsLayout];
 }
 void CP26RestoreBrowseTables(void) {
+    for (UITableView *t in restrictedTables.allObjects) CP26UpdateRestrictedBrowse(t,NO);
     for (UITableView *t in tables.allObjects) { RestoreTable(t); [t reloadData]; }
 }
 void CP26BrowseReport(NSMutableString *report) {
+    for (UITableView *t in restrictedTables.allObjects) {
+        CP26RestrictedTable *s=objc_getAssociatedObject(t,&restrictedKey);
+        if (!t.window || !s) continue;
+        NSUInteger painted=0;
+        for (UITableViewCell *cell in s.cells.allObjects) {
+            CP26RestrictedCell *face=objc_getAssociatedObject(cell,&restrictedCellKey);
+            if (face.appliedConfig || face.fills.count) painted++;
+        }
+        [report appendFormat:@"RESTRICTED HOME cosmeticOnly=1 gradient=%d nativeRows=%lu styledCards=%lu\n",
+            t.backgroundView==s.canvas,(unsigned long)t.visibleCells.count,(unsigned long)painted];
+    }
     for (UITableView *t in tables.allObjects) {
         CP26BrowseState *s=objc_getAssociatedObject(t,&browseKey);
         if (!t.window || !s) continue;
