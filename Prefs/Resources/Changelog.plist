@@ -18,6 +18,14 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
+			<string>v0.2.94 — Dot Trail</string>
+			<key>footerText</key>
+			<string>Experimental: stock single badge; two to five dots when a native numeric count is available. Unknown counts remain stock.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
 			<string>v0.2.93 — Native CarPlay Spotify appearance</string>
 			<key>footerText</key>
 			<string>Experimental: removes handset appearance overrides from Spotify surfaces and inherits native CarPlay traits. Existing palettes and layout retained; dock unchanged.</string>

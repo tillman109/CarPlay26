@@ -1435,6 +1435,100 @@ static void CP26CaptureShortcutProbe(NSOrderedSet<UIWindow *> *windows) {
     }
 }
 
+// Experimental badge renderer: only replace a visible native badge when a
+// numeric count is available from its own view or owning icon/button.
+static NSMapTable<UIView *, CAShapeLayer *> *CP26Trails;
+static const void *CP26TrailMaskKey = &CP26TrailMaskKey;
+static NSInteger CP26ReadBadgeCount(id object) {
+    for (NSString *key in @[@"badgeCount", @"badgeValue", @"badgeNumber", @"badgeText"]) {
+        if (![object respondsToSelector:NSSelectorFromString(key)]) continue;
+        @try {
+            id value = [object valueForKey:key];
+            if ([value isKindOfClass:NSNumber.class]) {
+                double n = [value doubleValue];
+                if (isfinite(n) && n >= 0 && n <= NSIntegerMax / 2 && floor(n) == n) return (NSInteger)n;
+            } else if ([value isKindOfClass:NSString.class]) {
+                NSScanner *scanner = [NSScanner scannerWithString:value];
+                NSInteger n = 0;
+                if ([scanner scanInteger:&n] && scanner.isAtEnd && n >= 0) return n;
+            }
+        } @catch (__unused NSException *exception) {}
+    }
+    return -1;
+}
+static void CP26RemoveTrail(UIView *badge) {
+    CAShapeLayer *trail = [CP26Trails objectForKey:badge];
+    [trail removeFromSuperlayer];
+    CALayer *mask = objc_getAssociatedObject(badge, CP26TrailMaskKey);
+    if (mask && badge.layer.mask == mask) badge.layer.mask = nil;
+    objc_setAssociatedObject(badge, CP26TrailMaskKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [CP26Trails removeObjectForKey:badge];
+}
+static void CP26ScanTrails(UIView *v, UIView *owner, NSHashTable *seen, NSUInteger depth, NSUInteger *budget) {
+    if (!v || depth > 24 || !*budget || v.hidden || v.alpha <= .05) return;
+    --*budget;
+    if (Named(v,@"DBIconView") || Named(v,@"DBAppDockButton")) owner = v;
+    NSString *name = NSStringFromClass(v.class);
+    CGFloat w = v.bounds.size.width, h = v.bounds.size.height;
+    if (owner && owner != v && [name rangeOfString:@"Badge" options:NSCaseInsensitiveSearch].location != NSNotFound &&
+        w >= 5 && h >= 5 && w <= 40 && h <= 40 && v.superview) {
+        NSInteger count = CP26ReadBadgeCount(v);
+        if (count < 0) count = CP26ReadBadgeCount(owner);
+        CALayer *ourMask = objc_getAssociatedObject(v, CP26TrailMaskKey);
+        // Do not replace an existing native mask or infer counts from a dot.
+        if (count >= 2 && (!v.layer.mask || v.layer.mask == ourMask)) {
+            [seen addObject:v];
+            CAShapeLayer *trail = [CP26Trails objectForKey:v];
+            if (!trail) {
+                trail = [CAShapeLayer layer];
+                trail.name = @"CarPlay26.DotTrail";
+                [CP26Trails setObject:trail forKey:v];
+            }
+            [CATransaction begin]; [CATransaction setDisableActions:YES];
+            if (!ourMask) {
+                ourMask = [CALayer layer];
+                objc_setAssociatedObject(v, CP26TrailMaskKey, ourMask, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            ourMask.frame = v.bounds;
+            v.layer.mask = ourMask;
+            CGRect r = [v convertRect:v.bounds toView:v.superview];
+            trail.frame = v.superview.bounds;
+            CGFloat d = MIN(w,h)*.58, step = d*1.12;
+            NSInteger n = MIN(count,5);
+            UIBezierPath *path = [UIBezierPath bezierPath];
+            // Arc from the top edge toward the right edge, centered on stock badge.
+            for (NSInteger i=0; i<n; i++) {
+                CGFloat a = (i-(n-1)*.5)*.55 - M_PI_4;
+                CGFloat radius = step/.55;
+                CGFloat x = CGRectGetMidX(r) + radius*(cos(a)-cos(-M_PI_4));
+                CGFloat y = CGRectGetMidY(r) + radius*(sin(a)-sin(-M_PI_4));
+                [path appendPath:[UIBezierPath bezierPathWithOvalInRect:CGRectMake(x-d/2,y-d/2,d,d)]];
+            }
+            trail.path = path.CGPath;
+            trail.fillColor = UIColor.systemRedColor.CGColor;
+            if (trail.superlayer != v.superview.layer) {
+                [trail removeFromSuperlayer];
+                [v.superview.layer insertSublayer:trail above:v.layer];
+            }
+            [CATransaction commit];
+            return;
+        }
+        CP26RemoveTrail(v);
+    }
+    for (UIView *child in v.subviews) CP26ScanTrails(child,owner,seen,depth+1,budget);
+}
+static void CP26RefreshTrails(NSOrderedSet<UIWindow *> *windows) {
+    if (!CP26Trails) CP26Trails = [NSMapTable weakToStrongObjectsMapTable];
+    NSHashTable *seen = [NSHashTable weakObjectsHashTable];
+    for (UIWindow *w in windows) {
+        if (w.hidden || ![w.windowScene.session.role isEqualToString:@"UIWindowSceneSessionRoleCarPlay"]) continue;
+        NSUInteger budget = 1800;
+        CP26ScanTrails(w,nil,seen,0,&budget);
+    }
+    for (UIView *badge in CP26Trails.keyEnumerator.allObjects)
+        if (![seen containsObject:badge]) CP26RemoveTrail(badge);
+}
+
 static void Refresh(void) {
     UIApplication *app = UIApplication.sharedApplication;
     if (!app) return;
@@ -1446,6 +1540,7 @@ static void Refresh(void) {
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
     [windows addObjectsFromArray:app.windows ?: @[]];
 #pragma clang diagnostic pop
+    CP26RefreshTrails(windows);
     if (dockShortcutProbeEnabled) CP26CaptureShortcutProbe(windows);
     NSHashTable<UIView *> *keep = [NSHashTable weakObjectsHashTable];
     NSHashTable<UIView *> *dockKeep = [NSHashTable weakObjectsHashTable];
@@ -1744,7 +1839,7 @@ static void CP26RequestWallpaperReports(void) {
             %init(DockPinning);
         }
         else if (pinnedDockBundle.length) { pinLastResult = @"required native methods unavailable; left stock"; }
-        if (!labelsEnabled && !cardsEnabled && !iconsEnabled && !controlsEnabled && !dockGlassEnabled && !diagnosticsEnabled && !dockShortcutProbeEnabled) return;
+        // Dot Trail also uses the existing refresh timer when other styling is off.
         if (NSClassFromString(@"DBIconView")) { %init(GridLifecycle); }
         if ((cardsEnabled || controlsEnabled) && NSClassFromString(@"DBWidgetView")) { %init(DashboardLifecycle); }
         if (controlsEnabled && NSClassFromString(@"DBNowPlayingFocusHighlightButton")) { %init(MediaLifecycle); }

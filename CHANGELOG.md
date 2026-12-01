@@ -1,3 +1,7 @@
+# CarPlay26 v0.2.94 — Dot Trail
+
+- Experimental: preserve stock single badges; render two to five dots when a native numeric count is available. Unknown counts remain stock.
+
 # CarPlay26 v0.2.93 — Native CarPlay Spotify appearance
 
 - Experimental: removes handset appearance overrides from Spotify surfaces and inherits native CarPlay traits. Existing palettes and layout retained; dock unchanged.
