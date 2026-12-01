@@ -154,6 +154,13 @@ static UIImage *ButtonImage(UIButton *b) {
 @property(nonatomic,weak) UIView *host;
 @property(nonatomic,strong) UIImageView *cover;
 @property(nonatomic,strong) UIView *backdrop, *dockContinuation;
+// Only the native control body is masked; the controller's artwork and blur
+// remain exactly where CarLy leaves them. Never change their image or effect.
+@property(nonatomic,strong) CALayer *nativeBodyMask;
+@property(nonatomic,weak) UIView *maskedHost;
+@property(nonatomic) BOOL nativeBackdrop;
+- (void)restoreNativeBody;
+- (void)updateNativeBackdrop;
 @property(nonatomic,strong) UILabel *song, *artist, *album, *elapsed, *remaining;
 @property(nonatomic,strong) UIView *rail, *fill, *thumb;
 @property(nonatomic,strong) NSMutableArray<CP26PlayerSlot *> *main, *modes;
@@ -201,6 +208,44 @@ static UIViewController *NativeOwner(UIView *host, UIViewController *outer) {
         if ([r isKindOfClass:NSClassFromString(@"CPUINowPlayingViewController")]) return (UIViewController *)r;
     return outer;
 }
+// CarLy's CLLayoutCustomizer discovers these same two native ivars. Do not
+// create a customizer or force its backdrop preferences. Verify that the
+// artwork and blur are separate, lower siblings of the native control body.
+static UIView *NativeBackdropView(UIViewController *owner, const char *name) {
+    if (!owner) return nil;
+    Ivar ivar=class_getInstanceVariable(owner.class,name);
+    if (!ivar) return nil;
+    const char *encoding=ivar_getTypeEncoding(ivar);
+    if (!encoding || encoding[0]!='@') return nil;
+    id value=object_getIvar(owner,ivar);
+    return [value isKindOfClass:UIView.class] ? (UIView *)value : nil;
+}
+static UIView *ChildBranch(UIView *view, UIView *root) {
+    if (!view || !root || view==root) return nil;
+    for (UIView *v=view; v; v=v.superview) if (v.superview==root) return v;
+    return nil;
+}
+static BOOL NativeBackdropAvailable(CP26PlayerSurface *surface) {
+    UIViewController *owner=surface.nativeOwner;
+    UIView *root=owner.viewIfLoaded, *host=surface.host;
+    UIView *art=NativeBackdropView(owner,"_artworkView");
+    UIView *effect=NativeBackdropView(owner,"_artworkVisualEffectView");
+    if (!root || !host || !art || !effect || art==effect || !surface.window ||
+        ![art isKindOfClass:UIImageView.class] || root.window!=surface.window ||
+        art.window!=surface.window || effect.window!=surface.window ||
+        host.window!=surface.window || [surface isDescendantOfView:host]) return NO;
+    UIView *bodyBranch=ChildBranch(host,root);
+    UIView *artBranch=ChildBranch(art,root), *effectBranch=ChildBranch(effect,root);
+    if (!bodyBranch || !artBranch || !effectBranch || bodyBranch==artBranch || bodyBranch==effectBranch) return NO;
+    NSArray<UIView *> *siblings=root.subviews;
+    NSUInteger bodyIndex=[siblings indexOfObjectIdenticalTo:bodyBranch];
+    if ([siblings indexOfObjectIdenticalTo:artBranch]>=bodyIndex ||
+        [siblings indexOfObjectIdenticalTo:effectBranch]>=bodyIndex) return NO;
+    // Do not remove somebody else's mask or hide the lyrics view. The native
+    // backdrop may intentionally be hidden by CarLy's Plain preference.
+    if (host.layer.mask && host.layer.mask!=surface.nativeBodyMask) return NO;
+    return YES;
+}
 static void Unmount(UIViewController *vc) {
     CP26PlayerSurface *s=objc_getAssociatedObject(vc,&playerKey);
     if (!s) return;
@@ -209,6 +254,7 @@ static void Unmount(UIViewController *vc) {
     for (CP26PlayerSlot *slot in s.main) [slot restore];
     for (CP26PlayerSlot *slot in s.modes) [slot restore];
     [s.seek restore]; [s.albumTap restore];
+    [s restoreNativeBody];
     objc_setAssociatedObject(s.host,&hostKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [s.dockContinuation removeFromSuperview];
     [s removeFromSuperview]; [controllers removeObject:vc];
@@ -244,7 +290,7 @@ static NSString *ClockText(double seconds, BOOL negative) {
 @implementation CP26PlayerSurface
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self=[super initWithFrame:frame])) {
-        self.opaque=YES; self.clipsToBounds=YES;
+        self.opaque=NO; self.backgroundColor=UIColor.clearColor; self.clipsToBounds=YES;
         self.accessibilityElementsHidden=YES; // original CarPlay controls remain the focus elements
         CP26SpotifyAppearance(self,YES);
         _backdrop=CP26ReferenceCanvas();
@@ -347,6 +393,42 @@ static NSString *ClockText(double seconds, BOOL negative) {
     __weak CP26PlayerSurface *weak=self;
     dispatch_async(dispatch_get_main_queue(), ^{ [weak refresh]; });
 }
+- (void)restoreNativeBody {
+    UIView *host=_maskedHost;
+    if (host && _nativeBodyMask && host.layer.mask==_nativeBodyMask) {
+        [CATransaction begin]; [CATransaction setDisableActions:YES];
+        host.layer.mask=nil;
+        [CATransaction commit];
+    }
+    _maskedHost=nil;
+    _nativeBackdrop=NO;
+}
+- (void)updateNativeBackdrop {
+    UIView *host=_host;
+    if (_maskedHost && _maskedHost!=host) [self restoreNativeBody];
+    BOOL use=NativeBackdropAvailable(self);
+    if (!use) {
+        [self restoreNativeBody];
+        // Preserve v0.2.96 on unsupported layouts rather than reveal two sets
+        // of controls or leave a blank player.
+        _backdrop.hidden=NO;
+        return;
+    }
+    if (!_nativeBodyMask) _nativeBodyMask=[CALayer layer];
+    // A transparent compositing mask hides the native controls visually while
+    // leaving UIView visibility, alpha, constraints, target/action and focus
+    // identities untouched for our existing control projection and hit routing.
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    _nativeBodyMask.frame=host.bounds;
+    if (host.layer.mask!=_nativeBodyMask) host.layer.mask=_nativeBodyMask;
+    _maskedHost=host;
+    _nativeBackdrop=YES;
+    _backdrop.hidden=YES;
+    [CATransaction commit];
+    // The native backdrop already supplies the material beneath the dock in
+    // CarLy. Never cover it with an independent grey strip in this mode.
+    [_dockContinuation removeFromSuperview];
+}
 - (BOOL)updateLyricsPresentation {
     Class cls=NSClassFromString(@"CLLayoutCustomizer");
     id<CP26LyricsLayout> layout=[cls respondsToSelector:@selector(customizerForViewController:create:)] ?
@@ -362,6 +444,10 @@ static NSString *ClockText(double seconds, BOOL negative) {
         ([layout respondsToSelector:@selector(playerStripHeight)] && layout.playerStripHeight>0);
     if (!shown) for (UIView *v in _nativeOwner.viewIfLoaded.subviews)
         if (!v.hidden && v.alpha>.01 && [v isKindOfClass:NSClassFromString(@"CLLyricsFullScreenView")]) { shown=YES; break; }
+    if (shown) {
+        [self restoreNativeBody];
+        [_dockContinuation removeFromSuperview];
+    }
     if (_lyricsVisible!=shown) {
         _lyricsVisible=shown;
         if (shown) {
@@ -369,17 +455,25 @@ static NSString *ClockText(double seconds, BOOL negative) {
             for (CP26PlayerSlot *slot in _modes) [slot restore];
             [_seek restore]; [_albumTap restore];
         }
-        self.hidden=shown;
+        // No background animation: the native artwork/effect are never
+        // replaced. Only the foreground overlay changes ownership.
+        [UIView performWithoutAnimation:^{
+            if (!shown) [self updateNativeBackdrop];
+            self.hidden=shown;
+        }];
     }
     return shown;
 }
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    if (!self.window) [_dockContinuation removeFromSuperview];
+    if (!self.window) {
+        [self restoreNativeBody];
+        [_dockContinuation removeFromSuperview];
+    }
 }
 - (void)updateDockContinuation {
     UIWindow *win=self.window;
-    if (!win || win.hidden || self.hidden || self.departing || self.lyricsVisible || !PlayerFront(self.controller)) {
+    if (_nativeBackdrop || !win || win.hidden || self.hidden || self.departing || self.lyricsVisible || !PlayerFront(self.controller)) {
         [_dockContinuation removeFromSuperview]; return;
     }
     CGRect body=[self convertRect:self.bounds toView:win];
@@ -402,6 +496,7 @@ static NSString *ClockText(double seconds, BOOL negative) {
     if (!v || _departing || _applying || !self.window) return;
     _applying=YES;
     if ([self updateLyricsPresentation]) { [_dockContinuation removeFromSuperview]; _applying=NO; return; }
+    [self updateNativeBackdrop];
     [self updateDockContinuation];
     CGFloat w=self.bounds.size.width,h=self.bounds.size.height, ux=w/400,uy=h/381.5;
     id<CP26PlaybackViews> host=(id)v;
@@ -546,6 +641,11 @@ void CP26FullPlayerReport(NSMutableString *out) {
             NSStringFromCGRect([s.cover convertRect:s.cover.bounds toView:s.window]),
             NSStringFromCGRect([s.rail convertRect:s.rail.bounds toView:s.window]),s.cover.image!=nil,(unsigned long)s.modes.count];
         [out appendFormat:@"LYRICS ownsPlayer=%d visibleSurface=%d dockContinuation=%@\n",s.lyricsVisible,!s.hidden,NSStringFromCGRect(s.dockContinuation.superview ? s.dockContinuation.frame : CGRectZero)];
+        [out appendFormat:@"PLAYER BACKDROP source=%@ nativeArtwork=%@ nativeEffect=%@ bodyMask=%d\n",
+            s.lyricsVisible ? @"CarLy/native" : s.nativeBackdrop ? @"shared-native" : @"fallback-gradient",
+            NSStringFromClass(NativeBackdropView(s.nativeOwner,"_artworkView").class),
+            NSStringFromClass(NativeBackdropView(s.nativeOwner,"_artworkVisualEffectView").class),
+            s.nativeBodyMask && s.host.layer.mask==s.nativeBodyMask];
         if (s.lyricsVisible) continue;
         NSArray *names=@[@"previous",@"play/pause",@"next"];
         for (NSUInteger i=0;i<s.main.count;i++) CP26ReportHit(out,names[i],s.main[i].source);

@@ -1,3 +1,7 @@
+# CarPlay26 v0.2.97 — Shared CarLy artwork backdrop
+
+- Experimental: reveal the native Now Playing artwork and visual effect views already used by CarLy; do not generate or animate a separate blur. Suppress only the native control body with a reversible compositing mask, leaving the existing projected controls intact. Restore the body when lyrics take over or the player unmounts. Keep the v0.2.96 gradient and dock continuation as a guarded fallback for unsupported hierarchies. Device verification required. No other styling changes.
+
 # CarPlay26 v0.2.96 — Adaptive dock and native restricted Spotify appearance
 
 - Experimental: the adaptive frosted dock now follows native CarPlay appearance (or the existing manual Display override), not handset appearance. Existing preferences and dock layout retained.

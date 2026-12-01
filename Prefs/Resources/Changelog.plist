@@ -18,6 +18,14 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
+			<string>v0.2.97 — Shared CarLy artwork backdrop</string>
+			<key>footerText</key>
+			<string>Experimental: reveals the native artwork and blur views used by CarLy, retaining its opacity and appearance settings. Reversible control-body masking; guarded v0.2.96 fallback. No separate background transition or dock strip when the shared backdrop is active. Device testing required.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
 			<string>v0.2.96 — Adaptive dock and native restricted Spotify appearance</string>
 			<key>footerText</key>
 			<string>Experimental: frosted dock follows native CarPlay appearance; extends the Now Playing gradient into the reserved bottom region; styles existing restricted Home card fills and background only. Native driving restrictions, layouts, focus, controls and Dot Trail retained. Device testing required.</string>
