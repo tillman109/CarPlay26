@@ -12,6 +12,7 @@ static char restrictedKey, restrictedCellKey;
 @property(nonatomic,strong) NSMapTable<UIView *, NSArray *> *fills;
 @property(nonatomic,strong) UIBackgroundConfiguration *originalConfig, *appliedConfig;
 @property(nonatomic,strong) NSMapTable<UILabel *, NSArray *> *labels;
+@property(nonatomic,strong) CALayer *divider;
 @end
 @implementation CP26RestrictedCell
 @end
@@ -28,6 +29,7 @@ static char restrictedKey, restrictedCellKey;
 static void RestoreRestrictedCell(UITableViewCell *cell) {
     CP26RestrictedCell *s=objc_getAssociatedObject(cell,&restrictedCellKey);
     if (!s) return;
+    [s.divider removeFromSuperlayer];
     objc_setAssociatedObject(cell,&restrictedCellKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (s.appliedConfig && [cell.backgroundConfiguration isEqual:s.appliedConfig])
         cell.backgroundConfiguration=s.originalConfig;
@@ -77,7 +79,8 @@ static void PaintRestrictedLabels(CP26RestrictedCell *s, UIView *view, NSUIntege
             !label.font || !label.textColor) return;
         NSArray *old=[s.labels objectForKey:label];
         UIFont *original=old && [label.font isEqual:old[1]] ? old[0] : label.font;
-        UIFont *font=[original fontWithSize:MIN(original.pointSize,14.0)];
+        BOOL secondary=original.pointSize<13.0;
+        UIFont *font=[original fontWithSize:MIN(original.pointSize,secondary ? 9.2 : 12.5)];
         [s.labels setObject:@[original,font] forKey:label];
         if (![label.font isEqual:font]) label.font=font;
         return;
@@ -95,30 +98,48 @@ static void PaintRestrictedCell(UITableViewCell *cell) {
     }
     BOOL dark=cell.window.windowScene.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
     UIColor *ink=dark ? UIColor.whiteColor : UIColor.blackColor;
-    UIColor *tint=[ink colorWithAlphaComponent:dark ? .12 : .10];
-    PaintRestrictedLabels(s,cell.contentView,0);
+    BOOL imageRow=[cell isKindOfClass:NSClassFromString(@"CPSImageRowCell")];
+    BOOL assistant=[NSStringFromClass(cell.class) containsString:@"Assistant"];
+    // Match the parked flat lists and open artwork shelves visually, without
+    // changing the native layout, selection, item count or hit regions.
+    UIColor *tint=assistant ? [ink colorWithAlphaComponent:.13] : UIColor.clearColor;
+    if (!assistant) PaintRestrictedLabels(s,cell.contentView,0);
     UIBackgroundConfiguration *bg=cell.backgroundConfiguration;
     if (s.appliedConfig && [bg isEqual:s.appliedConfig]) {
-        if (![bg.backgroundColor isEqual:tint]) { UIBackgroundConfiguration *paint=[bg copy]; paint.backgroundColor=tint; cell.backgroundConfiguration=paint; s.appliedConfig=cell.backgroundConfiguration; }
-        return;
-    }
-    if (bg && !bg.customView && NeutralFill(bg.backgroundColor,cell.traitCollection)) {
+        if (![bg.backgroundColor isEqual:tint]) {
+            UIBackgroundConfiguration *paint=[bg copy]; paint.backgroundColor=tint;
+            cell.backgroundConfiguration=paint; s.appliedConfig=cell.backgroundConfiguration;
+        }
+    } else if (bg && !bg.customView && NeutralFill(bg.backgroundColor,cell.traitCollection)) {
         s.originalConfig=bg;
         UIBackgroundConfiguration *paint=[bg copy]; paint.backgroundColor=tint;
         cell.backgroundConfiguration=paint; s.appliedConfig=cell.backgroundConfiguration;
-        return;
     }
-    // Different iOS 16 hosts use either the background view or a rounded
-    // content container. Keep its existing geometry and all native subviews.
-    if (PaintRestrictedFill(s,cell.backgroundView,tint)) return;
+    // The device report shows the opaque fill on CPSTableCell itself.
+    // Clear that backing even when a separate configuration exists.
+    PaintRestrictedFill(s,cell,tint);
+    PaintRestrictedFill(s,cell.backgroundView,tint);
+    PaintRestrictedFill(s,cell.contentView,tint);
     for (UIView *parent in @[cell,cell.contentView]) for (UIView *v in parent.subviews) {
         if (v==cell.contentView || v==cell.backgroundView || v==cell.selectedBackgroundView ||
             [v isKindOfClass:UIControl.class] || [v isKindOfClass:UILabel.class] ||
             [v isKindOfClass:UIImageView.class] || [v isKindOfClass:UIVisualEffectView.class]) continue;
         if (v.layer.cornerRadius>0 && v.bounds.size.width>=cell.bounds.size.width*.60 &&
-            v.bounds.size.height>=cell.bounds.size.height*.60 && PaintRestrictedFill(s,v,tint)) return;
+            v.bounds.size.height>=cell.bounds.size.height*.60) PaintRestrictedFill(s,v,tint);
     }
-    if (!PaintRestrictedFill(s,cell.contentView,tint)) PaintRestrictedFill(s,cell,tint);
+    // Decorative separator only; no extra views participate in hit testing.
+    if (!imageRow && !assistant) {
+        if (!s.divider) { s.divider=[CALayer layer]; [cell.layer addSublayer:s.divider]; }
+        CGFloat left=46;
+        for (UIView *v in cell.contentView.subviews) if ([v isKindOfClass:UILabel.class] && !v.hidden) {
+            left=CGRectGetMinX([v convertRect:v.bounds toView:cell]); break;
+        }
+        [CATransaction begin]; [CATransaction setDisableActions:YES];
+        s.divider.backgroundColor=[ink colorWithAlphaComponent:.18].CGColor;
+        s.divider.frame=CGRectMake(left,MAX(0,cell.bounds.size.height-.5),MAX(0,cell.bounds.size.width-left-8),.5);
+        [CATransaction commit];
+    } else { [s.divider removeFromSuperlayer]; s.divider=nil; }
+
 }
 
 void CP26UpdateRestrictedBrowse(UITableView *table, BOOL enabled) {
@@ -170,6 +191,10 @@ void CP26UpdateRestrictedBrowse(UITableView *table, BOOL enabled) {
     for (UITableViewCell *cell in visible) {
         if (!RestrictedCellClass(cell) || cell.hidden) continue;
         [s.cells addObject:cell]; PaintRestrictedCell(cell);
+        NSIndexPath *path=[table indexPathForCell:cell];
+        CP26RestrictedCell *paint=objc_getAssociatedObject(cell,&restrictedCellKey);
+        if (paint.divider) paint.divider.hidden=path && path.section+1==table.numberOfSections &&
+            path.row+1==[table numberOfRowsInSection:path.section];
     }
     s.applying=NO;
 }

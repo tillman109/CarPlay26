@@ -1,3 +1,7 @@
+# CarPlay26 v0.2.102 — Restricted parked-style appearance
+
+- Experimental: remove restricted shelf and list card fills, match parked typography and add decorative list separators. Keep native row geometry, content, touch targets, focus and driving limits. Device testing required.
+
 # CarPlay26 v0.2.101 — Restricted Spotify browse styling
 
 - Extend cosmetic-only restricted styling to selected root tabs, including native CPSTableCell rows. Preserve native row geometry, selection, restrictions and actions.

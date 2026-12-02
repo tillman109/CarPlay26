@@ -18,6 +18,14 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
+			<string>v0.2.102 — Restricted parked-style appearance</string>
+			<key>footerText</key>
+			<string>Experimental: remove restricted shelf and list card fills, match parked typography and add decorative list separators. Keep native row geometry, content, touch targets, focus and driving limits. Device testing required.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
 			<string>v0.2.101 — Restricted Spotify browse styling</string>
 			<key>footerText</key>
 			<string>Experimental: extend restricted background, card tint and native label styling across all four root tabs. Preserve native row geometry, touch targets and driving limits. Device testing required.</string>
