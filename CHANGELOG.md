@@ -1,3 +1,11 @@
+# CarPlay26 v0.2.105 — Compact wallpaper assets
+
+- Switch patterned wallpapers to native ImageIO WebP at quality 82, retain 2048/512 dimensions, use exact-color 1-bit palette PNG for solids, validate all files in CI with native Apple ImageIO, and reject stale packaged JPEGs. No Spotify, dock, Phone, Messages, driving restriction or wallpaper selection changes. Device testing required.
+
+# CarPlay26 v0.2.104 — Package cleanup
+
+- Reduce wallpaper storage using progressive JPEG quality 88 at the existing 2048/512 resolutions. Remove obsolete wallpaper probe, shell relay and proof logging while retaining the wallpaper replacement paths. Keep Spotify, dock and icon diagnostics, all UI layouts and native driving restrictions unchanged. Device testing required.
+
 # CarPlay26 v0.2.103 — Restricted Home and build-only workflow
 
 - Restricted Home: use semibold shelf headings and place the existing decorative chevron beside the heading. Preserve native artwork buttons, row sizes, item counts and driving limits. Build workflow stops after DEB artifact upload; automatic publishing disabled. Device testing required.

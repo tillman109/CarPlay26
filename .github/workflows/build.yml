@@ -28,6 +28,7 @@ jobs:
           python3 -m venv .cp26-venv
           .cp26-venv/bin/python -m pip install --disable-pip-version-check Pillow==11.3.0
           .cp26-venv/bin/python tools/prepare-wallpapers.py
+          swift tools/verify-wallpapers.swift layout/usr/lib/TweakInject/CarPlay26Wallpapers
       - name: Build package
         run: |
           xcodebuild -version
@@ -36,9 +37,12 @@ jobs:
           for package in packages/*.deb; do
             dpkg-deb -I "$package"
             dpkg-deb -c "$package"
-            count=$(dpkg-deb -c "$package" | grep -E 'CarPlay26Wallpapers/.+\.(jpg|png)$' | wc -l | tr -d '[:space:]')
-            echo "CarPlay26 wallpaper assets: $count (24 JPEG + 12 PNG expected)"
-            test "$count" -eq 36
+            assets=$(dpkg-deb -c "$package" | grep -E 'CarPlay26Wallpapers/.+\.(jpg|jpeg|png|webp)$')
+            test "$(printf '%s\n' "$assets" | grep -c '\.webp$')" -eq 24
+            test "$(printf '%s\n' "$assets" | grep -c '\.png$')" -eq 12
+            test "$(printf '%s\n' "$assets" | wc -l | tr -d '[:space:]')" -eq 36
+            echo "CarPlay26 wallpaper assets: 24 WebP + 12 PNG"
+            wc -c "$package"
           done
       - uses: actions/upload-artifact@v4
         with:

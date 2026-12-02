@@ -1,3 +1,16 @@
+# CarPlay26 v0.2.105 — Compact wallpaper assets
+
+- All nine choices and both appearances remain. 24 WebP images (quality 82) and 12 exact-color palette PNGs retain the 2048/512 resolutions. Native ImageIO decoding requires no extra library. Older JPEG and PNG assets remain supported as a fallback.
+- Build validation checks dimensions, native decoding and the packaged file manifest. No Sileo publishing.
+- Test the wallpaper picker, preview and applied wallpaper before road use.
+
+# CarPlay26 v0.2.104 — Package cleanup
+
+- All nine wallpaper choices retain their light/dark artwork, original identifiers, 2048px full size and 512px thumbnails. Patterned files use quality 88 progressive JPEG with 4:2:2 chroma sampling.
+- Old wallpaper-only inspection and automatic proof reports are retired. Spotify, dock and icon label diagnostics remain available.
+- The main GitHub Actions workflow builds and uploads the DEB only. No Sileo publishing.
+- Test wallpaper picker, preview and applied light/dark artwork in WinPlay before road use.
+
 # CarPlay26 v0.2.47 — Optimised native wallpapers
 
 ## v0.2.47 — Smaller package, same wallpapers
@@ -132,18 +145,17 @@ before distributing the resulting DEB publicly
 ## Build
 
 Extract into the existing CarPlay26 project, including .github/workflows/build.yml
-Commit and push to the source repository. The normal action builds and publishes
-via the existing automatic Sileo repo pipeline, provided all remote downloads work
+Commit and push to the source repository. The normal action builds the package
+and uploads the DEB artifact only, provided all remote downloads work.
 
 ## Test
 
-1. Install 0.2.36, respring, connect WinPlay while parked
+1. Install the current build, respring, connect WinPlay while parked
 2. Open Settings > Wallpaper and inspect all nine slots (6 patterns + 3 solids)
 3. Open each preview, set a wallpaper, verify the real home screen updates
 4. Check light and dark modes for each chosen patterned wallpaper
 5. Verify Settings > CarPlay26 > Diagnostics and Changelog open properly
 
-Expected logs in CarPlayWallpaper's sandbox Documents:
-`CarPlay26-background-CarPlayWallpaper.txt`: `HOME WALLPAPER REPLACED`
+Wallpaper proof logs were retired in v0.2.104; verify wallpaper changes visually instead.
 
 No device build or screenshots have been validated as of package generation

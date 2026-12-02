@@ -4,6 +4,7 @@
 // artwork is generated and no device/network download is performed at runtime.
 #import "WallpaperAssets.h"
 #import <dlfcn.h>
+#import <ImageIO/ImageIO.h>
 
 static NSDictionary<NSString *, NSString *> *CP26WallpaperSlots(void) {
     static NSDictionary<NSString *, NSString *> *slots;
@@ -42,17 +43,31 @@ static NSString *CP26WallpaperDirectory(void) {
     return directory;
 }
 
+// iOS 14+ ImageIO has a native WebP decoder. Decode explicitly rather than
+// relying on UIImage filename extension handling, and keep legacy fallbacks.
+static UIImage *CP26ReadWallpaper(NSString *path) {
+    if (![path.pathExtension isEqualToString:@"webp"]) return [UIImage imageWithContentsOfFile:path];
+    NSURL *url=[NSURL fileURLWithPath:path];
+    CGImageSourceRef source=CGImageSourceCreateWithURL((__bridge CFURLRef)url,NULL);
+    if (!source) return nil;
+    CGImageRef cg=CGImageSourceCreateImageAtIndex(source,0,NULL);
+    CFRelease(source);
+    if (!cg) return nil;
+    UIImage *image=[UIImage imageWithCGImage:cg scale:1 orientation:UIImageOrientationUp];
+    CGImageRelease(cg);
+    return image;
+}
+
 UIImage *CP26WallpaperImage(NSString *identifier, BOOL thumbnail, UIUserInterfaceStyle style) {
     NSString *slot=CP26WallpaperSlots()[identifier];
     NSString *folder=CP26WallpaperDirectory();
     if (!slot.length || !folder.length) return nil;
     BOOL dark=(style==UIUserInterfaceStyleDark);
-    // The six patterned wallpapers ship as high-fidelity JPEG to reduce the DEB
-    // size; the three solid-colour slots remain smaller as lossless PNG.
+    // Patterned wallpapers are WebP; solid colours are lossless palette PNG.
     NSString *stem=[NSString stringWithFormat:@"%@-%@-%@",slot,
                     dark?@"dark":@"light",thumbnail?@"thumb":@"full"];
     BOOL isSolid=[slot hasPrefix:@"solid-"];
-    NSString *name=[stem stringByAppendingPathExtension:(isSolid?@"png":@"jpg")];
+    NSString *name=[stem stringByAppendingPathExtension:(isSolid?@"png":@"webp")];
     static NSCache<NSString *,UIImage *> *cache;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -62,13 +77,16 @@ UIImage *CP26WallpaperImage(NSString *identifier, BOOL thumbnail, UIUserInterfac
     });
     UIImage *image=[cache objectForKey:name];
     if (image) return image;
-    image=[UIImage imageWithContentsOfFile:[folder stringByAppendingPathComponent:name]];
-    // Backward-compatible fallback for installations still carrying older PNGs.
+    image=CP26ReadWallpaper([folder stringByAppendingPathComponent:name]);
+    // Backward-compatible fallback for installations still carrying older JPEGs or PNGs.
     // An absent or invalid new file must never result in an empty wallpaper if
     // the legacy PNG is available.
     if (!image && !isSolid) {
-        NSString *legacyName=[stem stringByAppendingPathExtension:@"png"];
-        image=[UIImage imageWithContentsOfFile:[folder stringByAppendingPathComponent:legacyName]];
+        for (NSString *extension in @[@"jpg",@"png"]) {
+            NSString *legacyName=[stem stringByAppendingPathExtension:extension];
+            image=CP26ReadWallpaper([folder stringByAppendingPathComponent:legacyName]);
+            if (image) break;
+        }
     }
     if (image) {
         NSUInteger cost=(NSUInteger)image.size.width * (NSUInteger)image.size.height * 4;
