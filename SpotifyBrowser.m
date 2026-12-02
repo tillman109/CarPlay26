@@ -13,6 +13,7 @@ static char restrictedKey, restrictedCellKey;
 @property(nonatomic,strong) UIBackgroundConfiguration *originalConfig, *appliedConfig;
 @property(nonatomic,strong) NSMapTable<UILabel *, NSArray *> *labels;
 @property(nonatomic,strong) CALayer *divider;
+@property(nonatomic,strong) NSMapTable<UIImageView *, NSArray *> *headingIcons;
 @end
 @implementation CP26RestrictedCell
 @end
@@ -30,6 +31,10 @@ static void RestoreRestrictedCell(UITableViewCell *cell) {
     CP26RestrictedCell *s=objc_getAssociatedObject(cell,&restrictedCellKey);
     if (!s) return;
     [s.divider removeFromSuperlayer];
+    for (UIImageView *icon in s.headingIcons.keyEnumerator.allObjects) {
+        NSArray *pair=[s.headingIcons objectForKey:icon];
+        if (CGRectEqualToRect(icon.frame,[pair[1] CGRectValue])) icon.frame=[pair[0] CGRectValue];
+    }
     objc_setAssociatedObject(cell,&restrictedCellKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (s.appliedConfig && [cell.backgroundConfiguration isEqual:s.appliedConfig])
         cell.backgroundConfiguration=s.originalConfig;
@@ -87,6 +92,40 @@ static void PaintRestrictedLabels(CP26RestrictedCell *s, UIView *view, NSUIntege
     }
     for (UIView *child in view.subviews) PaintRestrictedLabels(s,child,depth+1);
 }
+// Cosmetic shelf heading: use the existing native heading and disclosure image.
+// Keep the native artwork buttons, row height, focus and hit regions untouched.
+static void PaintRestrictedShelfHeading(CP26RestrictedCell *s, UITableViewCell *cell) {
+    UILabel *heading=nil;
+    for (UIView *v in cell.contentView.subviews) {
+        if ([NSStringFromClass(v.class) isEqualToString:@"UITableViewLabel"] && !v.hidden && v.alpha>.01) {
+            heading=(UILabel *)v; break;
+        }
+    }
+    if (!heading || !heading.text.length || !heading.font) return;
+    NSArray *old=[s.labels objectForKey:heading];
+    UIFont *original=old && [heading.font isEqual:old[1]] ? old[0] : heading.font;
+    CGFloat u=MIN(1.2,MAX(.85,cell.window.bounds.size.width/400.0));
+    UIFont *font=[UIFont systemFontOfSize:12.5*u weight:UIFontWeightSemibold];
+    [s.labels setObject:@[original,font] forKey:heading];
+    if (![heading.font isEqual:font]) heading.font=font;
+    CGRect textRect=[heading convertRect:heading.bounds toView:cell];
+    CGFloat textWidth=MIN(CGRectGetWidth(textRect),ceil([heading sizeThatFits:CGSizeMake(CGFLOAT_MAX,CGRectGetHeight(textRect))].width));
+    // The report identifies the direct, noninteractive 10x14 image at the
+    // trailing edge. Do not move artwork or any native control.
+    for (UIView *v in cell.subviews) {
+        if (![v isKindOfClass:UIImageView.class] || v.userInteractionEnabled || v.hidden || v.alpha<.01) continue;
+        UIImageView *icon=(UIImageView *)v;
+        NSArray *prior=[s.headingIcons objectForKey:icon];
+        CGRect native=prior && CGRectEqualToRect(icon.frame,[prior[1] CGRectValue]) ? [prior[0] CGRectValue] : icon.frame;
+        if (native.size.width<6 || native.size.width>18 || native.size.height<8 || native.size.height>22 ||
+            CGRectGetMinX(native)<cell.bounds.size.width*.75 || fabs(CGRectGetMidY(native)-CGRectGetMidY(textRect))>12) continue;
+        CGRect target=native;
+        target.origin.x=MIN(CGRectGetMinX(native),CGRectGetMinX(textRect)+textWidth+7*u);
+        [s.headingIcons setObject:@[[NSValue valueWithCGRect:native],[NSValue valueWithCGRect:target]] forKey:icon];
+        if (!CGRectEqualToRect(icon.frame,target)) icon.frame=target;
+        break;
+    }
+}
 static void PaintRestrictedCell(UITableViewCell *cell) {
     if (!RestrictedCellClass(cell) || cell.hidden) return;
     if (cell.highlighted || cell.selected || cell.focused) { RestoreRestrictedCell(cell); return; }
@@ -94,6 +133,7 @@ static void PaintRestrictedCell(UITableViewCell *cell) {
     if (!s) {
         s=[CP26RestrictedCell new]; s.fills=[NSMapTable weakToStrongObjectsMapTable];
         s.labels=[NSMapTable weakToStrongObjectsMapTable];
+        s.headingIcons=[NSMapTable weakToStrongObjectsMapTable];
         objc_setAssociatedObject(cell,&restrictedCellKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     BOOL dark=cell.window.windowScene.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
@@ -103,7 +143,8 @@ static void PaintRestrictedCell(UITableViewCell *cell) {
     // Match the parked flat lists and open artwork shelves visually, without
     // changing the native layout, selection, item count or hit regions.
     UIColor *tint=assistant ? [ink colorWithAlphaComponent:.13] : UIColor.clearColor;
-    if (!assistant) PaintRestrictedLabels(s,cell.contentView,0);
+    if (imageRow) PaintRestrictedShelfHeading(s,cell);
+    else if (!assistant) PaintRestrictedLabels(s,cell.contentView,0);
     UIBackgroundConfiguration *bg=cell.backgroundConfiguration;
     if (s.appliedConfig && [bg isEqual:s.appliedConfig]) {
         if (![bg.backgroundColor isEqual:tint]) {

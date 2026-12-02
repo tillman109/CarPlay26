@@ -1,3 +1,7 @@
+# CarPlay26 v0.2.103 — Restricted Home and build-only workflow
+
+- Restricted Home: use semibold shelf headings and place the existing decorative chevron beside the heading. Preserve native artwork buttons, row sizes, item counts and driving limits. Build workflow stops after DEB artifact upload; automatic publishing disabled. Device testing required.
+
 # CarPlay26 v0.2.102 — Restricted parked-style appearance
 
 - Experimental: remove restricted shelf and list card fills, match parked typography and add decorative list separators. Keep native row geometry, content, touch targets, focus and driving limits. Device testing required.
