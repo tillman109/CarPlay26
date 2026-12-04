@@ -7,6 +7,12 @@
 
 // Only surfaces owned or temporarily styled by the Spotify presentation
 // participate. UIKit re-resolves their semantic colours on a trait change.
+// Shared appearance only: no template content, actions or layout policy.
+UIFont *CP26HomeHeadingFont(CGFloat contentWidth) {
+    CGFloat scale=MIN(1.4,MAX(.72,contentWidth/359.0));
+    return [UIFont systemFontOfSize:12.5*scale weight:UIFontWeightSemibold];
+}
+
 static NSMapTable<UIView *, NSNumber *> *appearanceRoots;
 void CP26SpotifyAppearance(UIView *view, BOOL enabled) {
     if (!view) return;

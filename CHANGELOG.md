@@ -1,3 +1,7 @@
+# CarPlay26 v0.2.110 — Shared Home typography and clean artwork
+
+- Remove the restricted shortcut artwork backings introduced in v0.2.109. Share the parked Home heading font with native restricted artwork and Home section headings, retaining native actions, geometry, list limits and existing separation of renderers. No restricted content restoration or category filtering. Device testing required.
+
 # CarPlay26 v0.2.109 — Native Home shortcut treatment
 
 - Restricted Home: reuse the parked neutral shortcut backing on the exposed native first-shelf buttons; align native headings independently of disclosure icon recognition, and report painted backing and heading counts. Preserve native button frames, item counts, actions, focus and driving restrictions. No two-column rearrangement or category removal. Device testing required.

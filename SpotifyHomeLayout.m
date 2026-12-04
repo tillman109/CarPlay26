@@ -944,7 +944,7 @@ static NSArray<CP26HomeEntry *> *Entries(CPListImageRowItem *row, UITableViewCel
     HomeMetrics m = Metrics(self.bounds.size.width);
     CGFloat u = m.tileHeight / 32;
 
-    self.headingText.font = [UIFont systemFontOfSize:12.5*u weight:UIFontWeightSemibold];
+    self.headingText.font = CP26HomeHeadingFont(self.bounds.size.width);
     CGFloat textWidth = MIN(MAX(0,self.bounds.size.width-2*m.inset-20*u),
         ceil([self.headingText sizeThatFits:CGSizeMake(CGFLOAT_MAX,m.header)].width));
     self.heading.frame = CGRectMake(m.inset,0,MIN(self.bounds.size.width,textWidth+22*u),m.header);

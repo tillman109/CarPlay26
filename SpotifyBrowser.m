@@ -64,13 +64,13 @@ static void PaintRail(UITableView *table, NSMapTable<UIImageView *,CP26RailFace 
 @property(nonatomic,strong) CALayer *divider;
 @property(nonatomic,strong) NSMapTable<UIImageView *, NSArray *> *headingIcons;
 @property(nonatomic,strong) NSMapTable<UILabel *, NSArray *> *headingFrames;
-@property(nonatomic,strong) NSMutableArray<CALayer *> *shortcutBackings;
 @end
 @implementation CP26RestrictedCell
 @end
 
 @interface CP26RestrictedHeader : NSObject
 @property(nonatomic,strong) NSMapTable<UIView *,NSArray *> *fills;
+@property(nonatomic,strong) NSMapTable<UILabel *,NSArray *> *labels;
 @property(nonatomic,strong) UIBackgroundConfiguration *originalConfig, *appliedConfig;
 @end
 @implementation CP26RestrictedHeader
@@ -91,7 +91,6 @@ static void RestoreRestrictedCell(UITableViewCell *cell) {
     CP26RestrictedCell *s=objc_getAssociatedObject(cell,&restrictedCellKey);
     if (!s) return;
     [s.divider removeFromSuperlayer];
-    for (CALayer *backing in s.shortcutBackings) [backing removeFromSuperlayer];
     for (UIImageView *icon in s.headingIcons.keyEnumerator.allObjects) {
         NSArray *pair=[s.headingIcons objectForKey:icon];
         if (CGRectEqualToRect(icon.frame,[pair[1] CGRectValue])) icon.frame=[pair[0] CGRectValue];
@@ -137,6 +136,11 @@ static BOOL PaintRestrictedFill(CP26RestrictedCell *s, UIView *v, UIColor *tint)
 // Wrapped). Remove only neutral backing fills; leave text, bounds, focus,
 // accessibility and header interaction unchanged.
 static void RestoreRestrictedHeader(UITableViewHeaderFooterView *header, CP26RestrictedHeader *state) {
+    for (UILabel *label in state.labels.keyEnumerator.allObjects) {
+        NSArray *pair=[state.labels objectForKey:label];
+        if ([label.font isEqual:pair[1]]) label.font=pair[0];
+    }
+    [state.labels removeAllObjects];
     if (state.appliedConfig && [header.backgroundConfiguration isEqual:state.appliedConfig])
         header.backgroundConfiguration=state.originalConfig;
     for (UIView *view in state.fills.keyEnumerator.allObjects) {
@@ -144,7 +148,23 @@ static void RestoreRestrictedHeader(UITableViewHeaderFooterView *header, CP26Res
         if ([view.backgroundColor isEqual:pair[1]]) view.backgroundColor=pair[0];
     }
 }
-static void PaintRestrictedHeader(UITableViewHeaderFooterView *header, CP26RestrictedHeader *state) {
+static void PaintRestrictedHeader(UITableViewHeaderFooterView *header, CP26RestrictedHeader *state, BOOL home) {
+    // Native section labels (e.g. Wrapped) share the parked shelf font.
+    // Keep native header frames, actions, accessibility and visible contents.
+    UILabel *label=header.textLabel;
+    if (home && label && label.text.length && label.font && !label.hidden && label.alpha>.01) {
+        NSArray *old=[state.labels objectForKey:label];
+        UIFont *original=old && [label.font isEqual:old[1]] ? old[0] : label.font;
+        UIFont *font=CP26HomeHeadingFont(header.bounds.size.width);
+        [state.labels setObject:@[original,font] forKey:label];
+        if (![label.font isEqual:font]) label.font=font;
+    } else {
+        for (UILabel *previous in state.labels.keyEnumerator.allObjects) {
+            NSArray *pair=[state.labels objectForKey:previous];
+            if ([previous.font isEqual:pair[1]]) previous.font=pair[0];
+        }
+        [state.labels removeAllObjects];
+    }
     UIBackgroundConfiguration *bg=header.backgroundConfiguration;
     if (bg && !bg.customView && ![bg isEqual:state.appliedConfig] &&
         NeutralFill(bg.backgroundColor,header.traitCollection)) {
@@ -202,7 +222,7 @@ static void PaintRestrictedShelfHeading(CP26RestrictedCell *s, UITableViewCell *
     NSArray *old=[s.labels objectForKey:heading];
     UIFont *original=old && [heading.font isEqual:old[1]] ? old[0] : heading.font;
     CGFloat u=MIN(1.2,MAX(.85,cell.window.bounds.size.width/400.0));
-    UIFont *font=[UIFont systemFontOfSize:12.5*u weight:UIFontWeightSemibold];
+    UIFont *font=CP26HomeHeadingFont(cell.bounds.size.width);
     [s.labels setObject:@[original,font] forKey:heading];
     if (![heading.font isEqual:font]) heading.font=font;
     // Use the actual header and artwork geometry, not a hard-coded label
@@ -232,7 +252,7 @@ static void PaintRestrictedShelfHeading(CP26RestrictedCell *s, UITableViewCell *
     targetText.origin.x=left;
     targetText.size.width=MIN(desired,right-left);
     CGFloat limit=MIN(CGRectGetMaxY(available),CGRectGetMinY(artwork)-3*u);
-    targetText.origin.y=MAX(CGRectGetMinY(available),MIN(CGRectGetMinY(nativeText)+7*u,limit-CGRectGetHeight(nativeText)));
+    targetText.origin.y=MAX(CGRectGetMinY(available),MIN(CGRectGetMinY(nativeText),limit-CGRectGetHeight(nativeText)));
     if (!CGRectContainsRect(available,targetText) || CGRectGetMaxY(targetText)>limit) return;
     CGRect labelFrame=[cell convertRect:targetText toView:cell.contentView];
     [s.headingFrames setObject:@[[NSValue valueWithCGRect:nativeLabel],[NSValue valueWithCGRect:labelFrame]] forKey:heading];
@@ -253,51 +273,7 @@ static void PaintRestrictedShelfHeading(CP26RestrictedCell *s, UITableViewCell *
         break;
     }
 }
-// Reuse the parked shortcut fill on the actual available native buttons.
-// The backing is drawn behind the button's own sublayers, and never adds a
-// view, target, accessibility element, artwork item, or changes geometry.
-static void PaintNativeShortcutBackings(CP26RestrictedCell *s, UITableViewCell *cell, BOOL enabled, UIColor *ink) {
-    NSMutableArray<UIControl *> *buttons=[NSMutableArray array];
-    if (enabled) for (UIView *view in cell.subviews) {
-        if (![view isKindOfClass:UIStackView.class] || view.hidden || view.alpha<=.01) continue;
-        for (UIView *candidate in ((UIStackView *)view).arrangedSubviews) {
-            if (![candidate isKindOfClass:UIControl.class] ||
-                ![candidate isKindOfClass:NSClassFromString(@"CPUIHighlightButton")]) continue;
-            UIControl *button=(UIControl *)candidate;
-            if (!button.hidden && button.alpha>.05 && button.window && button.enabled &&
-                button.userInteractionEnabled && !CGRectIsEmpty(button.bounds)) [buttons addObject:button];
-        }
-        break;
-    }
-    if (!s.shortcutBackings) s.shortcutBackings=[NSMutableArray array];
-    // Keep the decoration in the native control, under its artwork and focus treatment.
-    // Rebuild only if UIKit has replaced/reordered the actual buttons.
-    BOOL same=s.shortcutBackings.count==buttons.count;
-    if (same) for (NSUInteger i=0;i<buttons.count;i++) {
-        if (s.shortcutBackings[i].superlayer!=buttons[i].layer) { same=NO; break; }
-    }
-    if (!same) {
-        for (CALayer *layer in s.shortcutBackings) [layer removeFromSuperlayer];
-        [s.shortcutBackings removeAllObjects];
-        for (UIControl *button in buttons) {
-            CALayer *layer=[CALayer layer];
-            [button.layer insertSublayer:layer atIndex:0];
-            [s.shortcutBackings addObject:layer];
-        }
-    }
-    [CATransaction begin]; [CATransaction setDisableActions:YES];
-    for (NSUInteger i=0;i<buttons.count;i++) {
-        UIControl *button=buttons[i]; CALayer *layer=s.shortcutBackings[i];
-        layer.frame=button.bounds;
-        layer.cornerRadius=MIN(7.0,MIN(button.bounds.size.width,button.bounds.size.height)/2);
-        layer.cornerCurve=kCACornerCurveContinuous;
-        layer.backgroundColor=[ink colorWithAlphaComponent:.148].CGColor;
-        // Native interaction feedback is drawn above this decorative backing.
-        layer.hidden=button.highlighted || button.selected || button.focused;
-    }
-    [CATransaction commit];
-}
-static void PaintRestrictedCell(UITableViewCell *cell, BOOL firstHomeShelf) {
+static void PaintRestrictedCell(UITableViewCell *cell) {
     if (!RestrictedCellClass(cell) || cell.hidden) return;
     if (cell.highlighted || cell.selected || cell.focused) { RestoreRestrictedCell(cell); return; }
     CP26RestrictedCell *s=objc_getAssociatedObject(cell,&restrictedCellKey);
@@ -316,7 +292,6 @@ static void PaintRestrictedCell(UITableViewCell *cell, BOOL firstHomeShelf) {
     // changing the native layout, selection, item count or hit regions.
     UIColor *tint=assistant ? [ink colorWithAlphaComponent:.13] : UIColor.clearColor;
     if (imageRow) PaintRestrictedShelfHeading(s,cell);
-    PaintNativeShortcutBackings(s,cell,imageRow && firstHomeShelf,ink);
     if (!imageRow && !assistant) PaintRestrictedLabels(s,cell.contentView,0);
     UIBackgroundConfiguration *bg=cell.backgroundConfiguration;
     if (s.appliedConfig && [bg isEqual:s.appliedConfig]) {
@@ -412,7 +387,7 @@ void CP26UpdateRestrictedBrowse(UITableView *table, BOOL enabled, BOOL home) {
     for (UITableViewCell *cell in visible) {
         if (!RestrictedCellClass(cell) || cell.hidden) continue;
         NSIndexPath *path=[table indexPathForCell:cell];
-        [s.cells addObject:cell]; PaintRestrictedCell(cell,home && path && path.section==0 && path.row==0);
+        [s.cells addObject:cell]; PaintRestrictedCell(cell);
         CP26RestrictedCell *paint=objc_getAssociatedObject(cell,&restrictedCellKey);
         if (paint.divider) paint.divider.hidden=path && path.section+1==table.numberOfSections &&
             path.row+1==[table numberOfRowsInSection:path.section];
@@ -425,9 +400,10 @@ void CP26UpdateRestrictedBrowse(UITableView *table, BOOL enabled, BOOL home) {
         CP26RestrictedHeader *state=[s.headers objectForKey:header];
         if (!state) {
             state=[CP26RestrictedHeader new]; state.fills=[NSMapTable weakToStrongObjectsMapTable];
+            state.labels=[NSMapTable weakToStrongObjectsMapTable];
             [s.headers setObject:state forKey:header];
         }
-        PaintRestrictedHeader(header,state);
+        PaintRestrictedHeader(header,state,home);
     }
     for (UITableViewHeaderFooterView *header in s.headers.keyEnumerator.allObjects) {
         if ([visibleHeaders containsObject:header]) continue;
@@ -834,14 +810,16 @@ void CP26BrowseReport(NSMutableString *report) {
     for (UITableView *t in restrictedTables.allObjects) {
         CP26RestrictedTable *s=objc_getAssociatedObject(t,&restrictedKey);
         if (!t.window || !s) continue;
-        NSUInteger painted=0, shortcutBackings=0, alignedHeadings=0;
+        NSUInteger painted=0, alignedHeadings=0, sectionHeadings=0;
         for (UITableViewCell *cell in s.cells.allObjects) {
             CP26RestrictedCell *face=objc_getAssociatedObject(cell,&restrictedCellKey);
             if (face.appliedConfig || face.fills.count) painted++;
-            shortcutBackings+=face.shortcutBackings.count; alignedHeadings+=face.headingFrames.count;
+            alignedHeadings+=face.headingFrames.count;
         }
-        [report appendFormat:@"RESTRICTED BROWSE cosmeticOnly=1 gradient=%d nativeRows=%lu styledCards=%lu railGlyphs=%lu nativeShortcutBackings=%lu alignedHeadings=%lu\n",
-            t.backgroundView==s.canvas,(unsigned long)t.visibleCells.count,(unsigned long)painted,(unsigned long)s.railFaces.count,(unsigned long)shortcutBackings,(unsigned long)alignedHeadings];
+        for (CP26RestrictedHeader *header in s.headers.objectEnumerator)
+            sectionHeadings+=header.labels.count;
+        [report appendFormat:@"RESTRICTED BROWSE cosmeticOnly=1 gradient=%d nativeRows=%lu styledCards=%lu railGlyphs=%lu alignedHeadings=%lu sectionHeadings=%lu\n",
+            t.backgroundView==s.canvas,(unsigned long)t.visibleCells.count,(unsigned long)painted,(unsigned long)s.railFaces.count,(unsigned long)alignedHeadings,(unsigned long)sectionHeadings];
     }
     for (UITableView *t in tables.allObjects) {
         CP26BrowseState *s=objc_getAssociatedObject(t,&browseKey);

@@ -5,6 +5,7 @@ extern "C" {
 #endif
 // All sizes are mapped into the actual CarPlay window, in points.
 UIView *CP26ReferenceCanvas(void);
+UIFont *CP26HomeHeadingFont(CGFloat contentWidth);
 void CP26SpotifyAppearanceReport(NSMutableString *out);
 void CP26SpotifyAppearance(UIView *view, BOOL enabled);
 void CP26GlassPill(UIView *view, CGFloat radius);
