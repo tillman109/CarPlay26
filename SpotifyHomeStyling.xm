@@ -772,6 +772,23 @@ static void CP26SpotifyHostAskShell(void) {
 %end
 %end
 
+// Reapply only to cells already enrolled in the native grid; leave UIKit's
+// normal layout and control actions intact everywhere else.
+%group CP26SpotifyNativeGridLayout
+%hook UIStackView
+- (void)layoutSubviews {
+    %orig;
+    CP26HomeNativeGridRefresh((UIView *)self);
+}
+%end
+%hook CPUIHighlightButton
+- (void)layoutSubviews {
+    %orig;
+    CP26HomeNativeGridRefresh((UIView *)self);
+}
+%end
+%end
+
 %group CP26SpotifyListMetadata
 %hook CPListTemplate
 - (void)updateSections:(NSArray *)sections {
@@ -785,6 +802,7 @@ static void CP26SpotifyHostAskShell(void) {
 %hook CPSImageRowCell
 - (void)configureWithImageRowItem:(id)item selectGridItemBlock:(id)onImage
     selectTitleBlock:(id)onTitle showActivityIndicator:(BOOL)show {
+    CP26HomeNativeGridReset((UITableViewCell *)self);
     %orig;
     CP26HomeInvalidateRow((UITableViewCell *)self);
 }
@@ -983,6 +1001,7 @@ static void CP26SpotifyHostAskShell(void) {
             Class listController = NSClassFromString(@"CPSListTemplateViewController");
             if (artworkCell && listController && NSClassFromString(@"CPSTableView")) {
                 %init(CP26SpotifyArtworkRowStyle);
+                if (NSClassFromString(@"CPUIHighlightButton")) %init(CP26SpotifyNativeGridLayout);
                 %init(CP26SpotifyHomeTable);
                 if (class_getInstanceMethod(NSClassFromString(@"CPListTemplate"),@selector(updateSections:))) {
                     %init(CP26SpotifyListMetadata);

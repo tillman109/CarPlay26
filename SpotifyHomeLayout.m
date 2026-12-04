@@ -517,8 +517,16 @@ static NSUInteger BrowseTab(UITableView *table) {
     return NSNotFound;
 }
 
+static BOOL NativeGridPath(UITableView *table, NSIndexPath *path);
 CGFloat CP26HomeHeight(UITableView *table, NSIndexPath *path, CGFloat original) {
-    if (Limited(table)) return original;
+    if (Limited(table)) {
+        // Allow enough vertical space for two rows of original-size targets;
+        // never alter the native data source's item or section counts.
+        if (NativeGridPath(table,path) && original>=110 && original<=150 &&
+            [CP26BrowseModel(table,path) isKindOfClass:CPListImageRowItem.class])
+            return MAX(original,188);
+        return original;
+    }
     NSUInteger tab=BrowseTab(table);
     if (tab!=NSNotFound && tab>0) {
         id item=CP26BrowseModel(table,path);
@@ -973,7 +981,206 @@ static NSArray<CP26HomeEntry *> *Entries(CPListImageRowItem *row, UITableViewCel
 }
 @end
 
+// Native-only restricted shortcut layout. The host still owns the list, its
+// four enabled controls, their actions, accessibility and focus order. Never
+// consult the parked catalogue, synthesize a control, or expose hidden items.
+@interface CP26GridFrame : NSObject
+@property(nonatomic) CGRect before, applied;
+@end
+@implementation CP26GridFrame
+@end
+@interface CP26NativeGrid : NSObject
+@property(nonatomic,weak) UITableView *table;
+@property(nonatomic,weak) UIStackView *stack;
+@property(nonatomic,strong) NSMapTable<UIView *,CP26GridFrame *> *frames;
+@property(nonatomic,strong) NSMapTable<UIControl *,UILabel *> *captions;
+@property(nonatomic,strong) NSMapTable<UIControl *,CALayer *> *backings;
+@property(nonatomic) BOOL applying;
+@end
+@implementation CP26NativeGrid
+@end
+static char nativeGridKey, nativeGridRejectedKey;
+static NSHashTable<UITableViewCell *> *nativeGridCells;
+static void GridFrame(CP26NativeGrid *g, UIView *v, CGRect frame) {
+    CP26GridFrame *saved=[g.frames objectForKey:v];
+    if (!saved) { saved=[CP26GridFrame new]; saved.before=v.frame; [g.frames setObject:saved forKey:v]; }
+    saved.applied=frame;
+    if (!CGRectEqualToRect(v.frame,frame)) v.frame=frame;
+}
+static void RestoreNativeGrid(UITableViewCell *cell) {
+    CP26NativeGrid *g=objc_getAssociatedObject(cell,&nativeGridKey);
+    if (!g || g.applying) return;
+    objc_setAssociatedObject(cell,&nativeGridKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    for (UILabel *label in g.captions.objectEnumerator) [label removeFromSuperview];
+    for (CALayer *back in g.backings.objectEnumerator) [back removeFromSuperlayer];
+    for (UIView *v in g.frames.keyEnumerator.allObjects) {
+        CP26GridFrame *f=[g.frames objectForKey:v];
+        if (CGAffineTransformIsIdentity(v.transform) && CGRectEqualToRect(v.frame,f.applied)) v.frame=f.before;
+    }
+    [nativeGridCells removeObject:cell];
+}
+void CP26HomeNativeGridReset(UITableViewCell *cell) {
+    RestoreNativeGrid(cell);
+    objc_setAssociatedObject(cell,&nativeGridRejectedKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+static void RestoreNativeGrids(UITableView *table) {
+    for (UITableViewCell *cell in nativeGridCells.allObjects) {
+        CP26NativeGrid *g=objc_getAssociatedObject(cell,&nativeGridKey);
+        if (!table || g.table==table) RestoreNativeGrid(cell);
+    }
+}
+static BOOL NativeGridPath(UITableView *table, NSIndexPath *path) {
+    return CP26HomeEnabled && path && IsShortcut(path) && HostClass(table,@"CPSTableView") && CarWindow(table.window) &&
+        Limited(table) && HomeTabs(ListController(table)) &&
+        table.window.bounds.size.width>=320 && table.window.bounds.size.width<=560 &&
+        table.window.bounds.size.width<=table.window.bounds.size.height;
+}
+static UIImageView *NativeGridArt(UIControl *button, CP26NativeGrid *g) {
+    UIImageView *art=nil;
+    for (UIView *child in button.subviews) {
+        if (child==[g.captions objectForKey:button] || child.hidden || child.alpha<=.05) continue;
+        if ([child isKindOfClass:UIImageView.class] && ((UIImageView *)child).image && !child.userInteractionEnabled) {
+            if (art) return nil;
+            art=(UIImageView *)child;
+        } else if ([child isKindOfClass:UILabel.class] && ((UILabel *)child).text.length) return nil;
+    }
+    return art;
+}
+static void LayoutNativeGrid(UITableViewCell *cell, UITableView *table) {
+    CP26NativeGrid *g=objc_getAssociatedObject(cell,&nativeGridKey);
+    if (g.applying || objc_getAssociatedObject(cell,&nativeGridRejectedKey)) return;
+    NSIndexPath *path=[table indexPathForCell:cell];
+    if (!NativeGridPath(table,path) || cell.hidden || cell.alpha<=.05 || !cell.window || !HostClass(cell,@"CPSImageRowCell")) {
+        RestoreNativeGrid(cell); return;
+    }
+    UIStackView *stack=nil;
+    for (UIView *v in cell.subviews) if ([v isKindOfClass:UIStackView.class] && !v.hidden && v.alpha>.05) {
+        if (stack) { RestoreNativeGrid(cell); return; } stack=(UIStackView *)v;
+    }
+    NSArray<UIControl *> *buttons=NativeButtons(cell);
+    if (!stack || !stack.userInteractionEnabled || buttons.count!=4 || stack.arrangedSubviews.count!=4 ||
+        (g && (g.stack!=stack || g.table!=table))) { RestoreNativeGrid(cell); return; }
+    NSMutableArray<UIImageView *> *arts=[NSMutableArray arrayWithCapacity:4];
+    CGFloat minWidth=61,minHeight=61;
+    for (UIControl *b in buttons) {
+        UIImageView *art=NativeGridArt(b,g);
+        if ((g && ![g.frames objectForKey:b]) || b.superview!=stack || b.hidden || b.alpha<=.05 || !b.enabled || !b.userInteractionEnabled || !art) {
+            RestoreNativeGrid(cell); return;
+        }
+        // Let the native focus animation finish; never write a transformed
+        // control's frame while UIKit is animating it.
+        if (!CGAffineTransformIsIdentity(b.transform)) return;
+        CP26GridFrame *saved=[g.frames objectForKey:b];
+        CGRect native=saved ? saved.before : b.frame;
+        // Don't mistake the previously expanded card for the native button.
+        if (native.size.width<40 || native.size.width>90 || native.size.height<40 || native.size.height>90) {
+            RestoreNativeGrid(cell); return;
+        }
+        minWidth=MAX(minWidth,native.size.width); minHeight=MAX(minHeight,native.size.height);
+        [arts addObject:art];
+    }
+    CP26GridFrame *oldStack=[g.frames objectForKey:stack];
+    CGRect nativeStack=oldStack ? oldStack.before : stack.frame;
+    UIControl *heading=NativeHeading(cell);
+    CGRect head=heading ? heading.frame : CGRectZero;
+    if (CGRectIsEmpty(head) || CGRectGetMaxY(head)>CGRectGetHeight(cell.bounds)-2*minHeight-6) {
+        RestoreNativeGrid(cell); return;
+    }
+    CGFloat gap=6, left=MAX(8,CGRectGetMinX(nativeStack)), top=CGRectGetMaxY(head)+3;
+    CGFloat width=MIN(CGRectGetWidth(nativeStack),CGRectGetWidth(cell.bounds)-left-8);
+    CGFloat cardWidth=floor((width-gap)/2), height=ceil(minHeight);
+    CGRect grid=CGRectMake(left,top,2*cardWidth+gap,2*height+gap);
+    if (cardWidth<minWidth || !CGRectContainsRect(cell.bounds,grid) || !CGRectContainsRect(cell.bounds,head)) {
+        RestoreNativeGrid(cell); return;
+    }
+    if (!g) {
+        g=[CP26NativeGrid new]; g.table=table; g.stack=stack;
+        g.frames=[NSMapTable weakToStrongObjectsMapTable]; g.captions=[NSMapTable weakToStrongObjectsMapTable];
+        g.backings=[NSMapTable weakToStrongObjectsMapTable];
+        objc_setAssociatedObject(cell,&nativeGridKey,g,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (!nativeGridCells) nativeGridCells=[NSHashTable weakObjectsHashTable];
+        [nativeGridCells addObject:cell];
+    }
+    g.applying=YES;
+    BOOL dark=cell.window.windowScene.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
+    UIColor *ink=dark ? UIColor.whiteColor : UIColor.blackColor;
+    // Use only accessible title strings or a verified one-to-one native
+    // four-slot model. Never inspect additional model slots or cached names.
+    CPListImageRowItem *model=CP26BrowseModel(table,path);
+    NSArray *images=nil, *titles=nil;
+    if ([model isKindOfClass:CPListImageRowItem.class] && model.gridImages.count==4 &&
+        [model respondsToSelector:@selector(imageTitles)]) {
+        NSArray *candidate=Host(model).imageTitles;
+        if ([candidate isKindOfClass:NSArray.class] && candidate.count==4) {
+            images=model.gridImages; titles=candidate;
+        }
+    }
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    [UIView performWithoutAnimation:^{
+        GridFrame(g,stack,grid);
+        for (NSUInteger i=0;i<4;i++) {
+            UIControl *b=buttons[i]; UIImageView *art=arts[i];
+            CGRect card=CGRectMake((i%2)*(cardWidth+gap),(i/2)*(height+gap),cardWidth,height);
+            GridFrame(g,b,card);
+            NSString *title=AccessibleTitle(art.image,b,[model isKindOfClass:CPListImageRowItem.class]?model.text:@"");
+            if (!title && titles.count==4 && NativeIndex(art.image,images)==(NSInteger)i)
+                title=DisplayText(titles[i]);
+            CALayer *back=[g.backings objectForKey:b];
+            if (!back) {
+                back=[CALayer layer]; back.cornerRadius=8;
+                [b.layer insertSublayer:back atIndex:0]; [g.backings setObject:back forKey:b];
+            }
+            back.frame=b.bounds; back.backgroundColor=[ink colorWithAlphaComponent:dark?.13:.12].CGColor;
+            back.hidden=b.highlighted || b.focused;
+            CGFloat side=MIN(43,height-12), x=title.length?6:(cardWidth-side)/2;
+            GridFrame(g,art,CGRectMake(x,(height-side)/2,side,side));
+            UILabel *caption=[g.captions objectForKey:b];
+            if (!caption) {
+                caption=[UILabel new]; caption.userInteractionEnabled=NO; caption.accessibilityElementsHidden=YES;
+                caption.numberOfLines=2; caption.lineBreakMode=NSLineBreakByTruncatingTail;
+                [b addSubview:caption]; [g.captions setObject:caption forKey:b];
+            }
+            caption.text=title; caption.hidden=!title.length; caption.textColor=ink;
+            caption.font=[UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
+            caption.frame=CGRectMake(side+12,0,MAX(0,cardWidth-side-18),height);
+        }
+    }];
+    [CATransaction commit];
+    // Fail closed if UIKit does not route the actual native hit test to each
+    // original button. No forwarding, synthetic events or action rewiring.
+    BOOL valid=YES;
+    for (UIControl *b in buttons) {
+        CGRect r=b.bounds;
+        CGPoint points[]={CGPointMake(CGRectGetMidX(r),CGRectGetMidY(r)),
+            CGPointMake(CGRectGetMinX(r)+8,CGRectGetMinY(r)+8),
+            CGPointMake(CGRectGetMaxX(r)-8,CGRectGetMinY(r)+8),
+            CGPointMake(CGRectGetMinX(r)+8,CGRectGetMaxY(r)-8),
+            CGPointMake(CGRectGetMaxX(r)-8,CGRectGetMaxY(r)-8)};
+        for (NSUInteger j=0;j<sizeof(points)/sizeof(points[0]);j++) {
+            UIView *hit=[cell hitTest:[b convertPoint:points[j] toView:cell] withEvent:nil];
+            if (hit!=b && ![hit isDescendantOfView:b]) { valid=NO; break; }
+        }
+        if (!valid) break;
+    }
+    g.applying=NO;
+    if (!valid) {
+        RestoreNativeGrid(cell);
+        // Avoid continually fighting the native layout after a failed check.
+        objc_setAssociatedObject(cell,&nativeGridRejectedKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+void CP26HomeNativeGridRefresh(UIView *view) {
+    if (!NSThread.isMainThread) return;
+    for (UIView *v=view;v;v=v.superview) {
+        if (!HostClass(v,@"CPSImageRowCell")) continue;
+        CP26NativeGrid *g=objc_getAssociatedObject(v,&nativeGridKey);
+        if (g && !g.applying) LayoutNativeGrid((UITableViewCell *)v,g.table);
+        break;
+    }
+}
+
 void CP26HomeRestoreRow(UITableViewCell *cell) {
+    CP26HomeNativeGridReset(cell);
     CP26HomeRow *row = objc_getAssociatedObject(cell,&rowKey);
     if (!row) return;
     for (UIView *child in row.alphaBefore.keyEnumerator)
@@ -986,6 +1193,7 @@ void CP26HomeRestoreRow(UITableViewCell *cell) {
 }
 
 void CP26HomeInvalidateRow(UITableViewCell *cell) {
+    RestoreNativeGrid(cell);
     CP26HomeRow *row = objc_getAssociatedObject(cell,&rowKey);
     if (row) { row.needsContent = YES; [cell setNeedsLayout]; }
 }
@@ -1000,6 +1208,12 @@ void CP26HomeLayoutRow(UITableViewCell *cell) {
             if ([v isKindOfClass:UITableView.class]) { table = (UITableView *)v; break; }
         }
     }
+    if (Limited(table)) {
+        if (row) CP26HomeRestoreRow(cell);
+        LayoutNativeGrid(cell,table);
+        return;
+    }
+    CP26HomeNativeGridReset(cell);
     CP26HomeSession *s = table ? objc_getAssociatedObject(table,&sessionKey) : nil;
     NSIndexPath *path = s && HomeTabs(s.home) && !Limited(table) ? [table indexPathForCell:cell] : nil;
     CPListImageRowItem *model = path ? CP26BrowseModel(table,path) : nil;
@@ -1154,12 +1368,19 @@ void CP26HomeTableLayout(UITableView *table) {
         CP26HomeSession *parked=objc_getAssociatedObject(table,&sessionKey);
         if (parked) Detach(parked);
         CP26UpdateBrowseTable(table,NSNotFound,NO);
-        // Paint only the selected native root presentation. Never enter custom row,
-        // model, height or touch handling while CarPlay is limiting lists.
+        // Keep the parked renderer detached. The separate native grid only
+        // arranges the exposed first-row controls; no custom actions or content.
         BOOL root=CarWindow(table.window) && RestrictedRoot(owner);
         CP26UpdateRestrictedBrowse(table,root,root && owner.tabBarController.selectedIndex==0);
+        for (UITableViewCell *cell in table.visibleCells)
+            if (HostClass(cell,@"CPSImageRowCell")) LayoutNativeGrid(cell,table);
+        for (UITableViewCell *cell in nativeGridCells.allObjects) {
+            CP26NativeGrid *g=objc_getAssociatedObject(cell,&nativeGridKey);
+            if (g.table==table && ![table.visibleCells containsObject:cell]) RestoreNativeGrid(cell);
+        }
         return;
     }
+    RestoreNativeGrids(table);
     CP26UpdateRestrictedBrowse(table,NO,NO);
     NSUInteger tab=BrowseTab(table);
     BOOL existingHome=tab==NSNotFound && CarWindow(table.window) && !Limited(table) && HomeTabs(owner);
@@ -1206,6 +1427,7 @@ void CP26HomeListAppeared(UIViewController *vc) {
 void CP26HomeListDisappeared(UIViewController *vc) {
     UITableView *departing=NativeTable(vc);
     if (departing) {
+        RestoreNativeGrids(departing);
         CP26UpdateRestrictedBrowse(departing,NO,NO);
         CP26UpdateBrowseTable(departing,NSNotFound,NO);
     }
@@ -1265,6 +1487,7 @@ void CP26HomeSetEnabled(BOOL enabled) {
     if (!NSThread.isMainThread || CP26HomeEnabled == enabled) return;
     CP26HomeEnabled = enabled;
     if (enabled) return;
+    RestoreNativeGrids(nil);
     CP26RestoreBrowseTables();
     for (CP26HomeSession *s in sessions.allObjects) {
         UITableView *table = s.table;
@@ -1326,9 +1549,18 @@ static void AppendHomeInventory(UIViewController *vc, NSMutableString *report,
                 }
                 if (HostClass(cell,@"CPSImageRowCell")) artworkRows++; else otherRows++;
                 CP26HomeRow *custom=objc_getAssociatedObject(cell,&rowKey);
-                [report appendFormat:@"HOME_VISIBLE section=%ld row=%ld class=%@ height=%.1f nativeButtonsVisible=%lu nativeButtonsEnabled=%lu customAttached=%d\n",
+                [report appendFormat:@"HOME_VISIBLE section=%ld row=%ld class=%@ height=%.1f nativeButtonsVisible=%lu nativeButtonsEnabled=%lu customAttached=%d nativeGrid=%d gridRejected=%d\n",
                     (long)path.section,(long)path.row,NSStringFromClass(cell.class),cell.bounds.size.height,
-                    (unsigned long)visibleButtons,(unsigned long)enabledButtons,custom && custom.superview==cell];
+                    (unsigned long)visibleButtons,(unsigned long)enabledButtons,custom && custom.superview==cell,objc_getAssociatedObject(cell,&nativeGridKey)!=nil,objc_getAssociatedObject(cell,&nativeGridRejectedKey)!=nil];
+                CP26NativeGrid *grid=objc_getAssociatedObject(cell,&nativeGridKey);
+                if (grid) {
+                    NSUInteger captions=0;
+                    for (UILabel *label in grid.captions.objectEnumerator) if (!label.hidden && label.text.length) captions++;
+                    [report appendFormat:@"HOME_NATIVE_GRID section=%ld row=%ld stack=%@ titles=%lu\n",
+                        (long)path.section,(long)path.row,NSStringFromCGRect(grid.stack.frame),(unsigned long)captions];
+                    for (UIControl *button in NativeButtons(cell))
+                        [report appendFormat:@"HOME_NATIVE_GRID_BUTTON frame=%@ enabled=%d\n",NSStringFromCGRect(button.frame),button.enabled];
+                }
             }
             [report appendFormat:@"HOME_ROW_TYPES visibleArtworkRows=%lu visibleOtherRows=%lu inspected=%lu\n",
                 (unsigned long)artworkRows,(unsigned long)otherRows,(unsigned long)MIN(inspected,20)];
