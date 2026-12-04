@@ -1156,10 +1156,11 @@ void CP26HomeTableLayout(UITableView *table) {
         CP26UpdateBrowseTable(table,NSNotFound,NO);
         // Paint only the selected native root presentation. Never enter custom row,
         // model, height or touch handling while CarPlay is limiting lists.
-        CP26UpdateRestrictedBrowse(table,CarWindow(table.window) && RestrictedRoot(owner));
+        BOOL root=CarWindow(table.window) && RestrictedRoot(owner);
+        CP26UpdateRestrictedBrowse(table,root,root && owner.tabBarController.selectedIndex==0);
         return;
     }
-    CP26UpdateRestrictedBrowse(table,NO);
+    CP26UpdateRestrictedBrowse(table,NO,NO);
     NSUInteger tab=BrowseTab(table);
     BOOL existingHome=tab==NSNotFound && CarWindow(table.window) && !Limited(table) && HomeTabs(owner);
     CP26UpdateBrowseTable(table,existingHome ? 0 : tab,tab!=NSNotFound && tab!=CP26BrowseDetail && CP26HasCompactHeader(owner.tabBarController.tabBar));
@@ -1205,7 +1206,7 @@ void CP26HomeListAppeared(UIViewController *vc) {
 void CP26HomeListDisappeared(UIViewController *vc) {
     UITableView *departing=NativeTable(vc);
     if (departing) {
-        CP26UpdateRestrictedBrowse(departing,NO);
+        CP26UpdateRestrictedBrowse(departing,NO,NO);
         CP26UpdateBrowseTable(departing,NSNotFound,NO);
     }
     // Retain display metadata from lists the user actually visited, including

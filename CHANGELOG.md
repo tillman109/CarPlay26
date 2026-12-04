@@ -1,3 +1,7 @@
+# CarPlay26 v0.2.109 — Native Home shortcut treatment
+
+- Restricted Home: reuse the parked neutral shortcut backing on the exposed native first-shelf buttons; align native headings independently of disclosure icon recognition, and report painted backing and heading counts. Preserve native button frames, item counts, actions, focus and driving restrictions. No two-column rearrangement or category removal. Device testing required.
+
 # CarPlay26 v0.2.108 — Bare adaptive scroll chevrons and native section backgrounds
 
 - Remove the circular arrow decorations while retaining adaptive neutral glyphs and native scroll controls. Clear neutral native section header backings in restricted lists with reversible appearance state, without altering template contents, row sizes, focus, hit regions or driving limits. Device testing required.
