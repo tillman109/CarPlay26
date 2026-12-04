@@ -18,6 +18,14 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
+			<string>v0.2.116 — Optional clearer dock material</string>
+			<key>footerText</key>
+			<string>Add an opt-in shell dock finish with a translucent adaptive tint in place of the frosted blur. Keep Messages background continuation, native dock geometry and controls, and the previous material by default. This setting applies across CarPlay; device compositing and contrast require parked testing.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
 			<string>v0.2.115 — Messages background continuity behind dock</string>
 			<key>footerText</key>
 			<string>Extend the existing window-aligned Messages backdrop into the bounded native bottom strip using a noninteractive decoration. Match the list appearance, update on layout and theme changes, and remove the continuation when styling is restored or the list detaches. Preserve the native dock, list geometry, row alignment, scroll actions and Spotify styling. Device testing required.</string>

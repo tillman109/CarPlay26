@@ -24,7 +24,7 @@ static NSString *CP26Mode(void) {
 }
 static NSString *mode;
 static BOOL dockEnabled, dockGlassEnabled, dockLiquidStyle, labelsEnabled, cardsEnabled, iconsEnabled, controlsEnabled, diagnosticsEnabled;
-static BOOL dockShortcutProbeEnabled, useExistingDockLayout, useHandsetDockMaterial;
+static BOOL dockShortcutProbeEnabled, useExistingDockLayout, useHandsetDockMaterial, useClearerDockMaterial;
 static NSString *pinnedDockBundle;
 static NSUInteger pinGeneratedCount, pinAppliedCount;
 static NSString *pinLastResult;
@@ -864,7 +864,7 @@ static BOOL ApplyDock(UIWindow *w, NSHashTable<UIView *> *keep, NSHashTable<UIVi
     [CATransaction setDisableActions:YES];
     if (!v) {
         // The shared surface sits behind the native apps and status indicators.
-        v = useHandsetDockMaterial ? [[CP26MaterialView alloc] initWithFrame:frame] : [[UIView alloc] initWithFrame:frame];
+        v = useHandsetDockMaterial && !useClearerDockMaterial ? [[CP26MaterialView alloc] initWithFrame:frame] : [[UIView alloc] initWithFrame:frame];
         v.opaque = NO;
         v.layer.opaque = NO;
         v.backgroundColor = UIColor.clearColor;
@@ -881,7 +881,15 @@ static BOOL ApplyDock(UIWindow *w, NSHashTable<UIView *> *keep, NSHashTable<UIVi
         else { [v removeFromSuperview]; [root insertSubview:v atIndex:0]; }
     }
     if (useExistingDockLayout && BottomDock(w.bounds)) CP26ReferenceDock(w,root,frame,YES);
-    if (useHandsetDockMaterial) {
+    if (useClearerDockMaterial) {
+        // The frosted effect belongs to a separate shell window and can look
+        // milky even when the app backdrop underneath is continuous. Use a
+        // simple translucent tint instead, without touching native controls.
+        BOOL dark = theme == UIUserInterfaceStyleDark;
+        v.backgroundColor = [UIColor colorWithWhite:dark ? 0 : 1 alpha:dark ? .40 : .30];
+        v.layer.borderWidth = .55;
+        v.layer.borderColor = [UIColor colorWithWhite:dark ? 1 : .35 alpha:dark ? .25 : .23].CGColor;
+    } else if (useHandsetDockMaterial) {
         CP26MaterialView *material = (CP26MaterialView *)v;
         [material applyStyle:theme radius:v.layer.cornerRadius];
     } else {
@@ -1761,117 +1769,6 @@ static void CP26RestartRequested(__unused CFNotificationCenterRef center,
     });
 }
 
-// Wallpaper diagnostic transport, v0.2.25. The main CarPlay process writes its
-// OWN heartbeat before relying on notifications from sandboxed wallpaper apps.
-// This avoids v0.2.23's ambiguous "no relay file" result.
-static char wpRelayObserver;
-static NSMutableDictionary<NSString *, NSString *> *wpRelayReports;
-static NSMutableDictionary<NSString *, NSString *> *wpRelayStatuses;
-static NSTimeInterval wpRelayStarted;
-static NSUInteger wpRelayRequests;
-static NSUInteger wpRelaySignals;
-static BOOL wpRelayProbeEnabled;
-static NSString *wpRelayLastWriteError;
-static NSString *wpRelayLastSavedPath;
-
-static void CP26WriteWallpaperRelay(void) {
-    if (![NSProcessInfo.processInfo.processName isEqualToString:@"CarPlay"]) return;
-    NSMutableString *output = [NSMutableString stringWithFormat:
-        @"CarPlay26 0.2.25 — delayed wallpaper relay self-test (main CarPlay process)\n"
-        @"CarPlay PID=%d uptimeSinceListener=%.1fs inspectSetting=%d requests=%lu signals=%lu\n"
-        @"This file is written by CarPlay itself even if wallpaper apps never respond.\n\n",
-        getpid(), NSDate.date.timeIntervalSince1970 - wpRelayStarted,
-        wpRelayProbeEnabled, (unsigned long)wpRelayRequests, (unsigned long)wpRelaySignals];
-    for (NSString *sourceName in @[@"CarPlayWallpaper", @"CarPlaySettings"]) {
-        NSString *status = wpRelayStatuses[sourceName];
-        [output appendFormat:@"=== %@ ===\n%@\n\n", sourceName,
-            status ?: @"No response received from this process yet"];
-        NSString *body = wpRelayReports[sourceName];
-        if (body.length) [output appendFormat:@"%@\n\n", body];
-    }
-    // A CarPlay UI service may be sandboxed from /var/mobile/Documents.
-    // Find a process-owned location using UIKit/Foundation APIs instead of
-    // assuming one fixed writable path.  Plain NSData writes avoid a separate
-    // temporary-file rename inside sandboxed app containers.
-    NSString *filename = @"CarPlay26-wallpaper-relay.txt";
-    NSMutableArray<NSString *> *destinations = [NSMutableArray arrayWithObjects:
-        [@"/var/mobile/Documents" stringByAppendingPathComponent:filename],
-        [@"/var/mobile/Library/Caches" stringByAppendingPathComponent:filename],
-        [[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Caches"] stringByAppendingPathComponent:filename],
-        [NSTemporaryDirectory() stringByAppendingPathComponent:filename], nil];
-    NSURL *userCache = [[NSFileManager defaultManager]
-        URLForDirectory:NSCachesDirectory inDomain:NSUserDomainMask
-        appropriateForURL:nil create:YES error:nil];
-    if (userCache.path.length)
-        [destinations addObject:[userCache.path stringByAppendingPathComponent:filename]];
-    NSData *bytes = [output dataUsingEncoding:NSUTF8StringEncoding];
-    NSError *lastError = nil;
-    NSString *saved = nil;
-    for (NSString *path in destinations) {
-        if (!path.length) continue;
-        NSError *error = nil;
-        if ([bytes writeToFile:path options:0 error:&error]) {
-            saved = path;
-            break;
-        }
-        lastError = error;
-    }
-    if (saved) {
-        if (![saved isEqualToString:wpRelayLastSavedPath]) {
-            NSLog(@"CarPlay26 wallpaper relay saved to %@", saved);
-            wpRelayLastSavedPath = saved;
-        }
-        wpRelayLastWriteError = nil;
-    } else {
-        NSString *message = lastError.localizedDescription ?: @"all destinations unavailable";
-        if (![wpRelayLastWriteError isEqualToString:message]) {
-            NSLog(@"CarPlay26 wallpaper relay write failed for all destinations: %@", message);
-            wpRelayLastWriteError = message;
-        }
-    }
-}
-
-static void CP26WallpaperRelayReceived(__unused CFNotificationCenterRef center,
-    __unused void *observer, CFStringRef name, __unused const void *object,
-    __unused CFDictionaryRef userInfo) {
-    NSString *event = [(__bridge NSString *)name copy];
-    dispatch_async(dispatch_get_main_queue(), ^{
-        NSString *source = [event hasSuffix:@"CarPlayWallpaper"] ? @"CarPlayWallpaper" : @"CarPlaySettings";
-        if (!wpRelayReports) wpRelayReports = [NSMutableDictionary dictionary];
-        if (!wpRelayStatuses) wpRelayStatuses = [NSMutableDictionary dictionary];
-        wpRelaySignals++;
-        NSString *key = [@"WallpaperProbeRelay_" stringByAppendingString:source];
-        CFPreferencesAppSynchronize(CFSTR("com.tillman109.carplay26"));
-        id raw = CFBridgingRelease(CFPreferencesCopyAppValue((__bridge CFStringRef)key,
-            CFSTR("com.tillman109.carplay26")));
-        NSString *status = [NSString stringWithFormat:@"Darwin signal received at %@", NSDate.date];
-        if ([raw isKindOfClass:NSDictionary.class] &&
-            [raw[@"process"] isKindOfClass:NSString.class] &&
-            [raw[@"process"] isEqualToString:source] &&
-            [raw[@"time"] isKindOfClass:NSNumber.class] &&
-            [raw[@"content"] isKindOfClass:NSString.class] &&
-            fabs([raw[@"time"] doubleValue] - NSDate.date.timeIntervalSince1970) < 120) {
-            wpRelayReports[source] = raw[@"content"];
-            status = [status stringByAppendingFormat:@"; preference payload read, snapshots=%@",
-                raw[@"snapshotCount"] ?: @"?"];
-        } else {
-            status = [status stringByAppendingString:@"; shared preference payload unavailable or stale"];
-        }
-        wpRelayStatuses[source] = status;
-        CP26WriteWallpaperRelay();
-    });
-}
-
-static void CP26RequestWallpaperReports(void) {
-    // Runs a bounded number of times only in diagnostic mode; no display hooks
-    // or background UI refresh frequency are changed.
-    if (!wpRelayProbeEnabled) return;
-    wpRelayRequests++;
-    CP26WriteWallpaperRelay();
-    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-        CFSTR("com.tillman109.carplay26.wallpaper.request"), NULL, NULL, TRUE);
-}
-
 %ctor {
     @autoreleasepool {
         if (![NSProcessInfo.processInfo.processName isEqualToString:@"CarPlay"]) return;
@@ -1879,40 +1776,7 @@ static void CP26RequestWallpaperReports(void) {
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
             &restartObserver, CP26RestartRequested, CFSTR("com.tillman109.carplay26.restart"),
             NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
-        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
-            &wpRelayObserver, CP26WallpaperRelayReceived,
-            CFSTR("com.tillman109.carplay26.wallpaper.CarPlayWallpaper"),
-            NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
-        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
-            &wpRelayObserver, CP26WallpaperRelayReceived,
-            CFSTR("com.tillman109.carplay26.wallpaper.CarPlaySettings"),
-            NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
-        wpRelayStarted = NSDate.date.timeIntervalSince1970;
-        CFPreferencesAppSynchronize(CFSTR("com.tillman109.carplay26"));
-        wpRelayProbeEnabled = CP26Bool(@"InspectWallpaperPicker");
-        wpRelayReports = [NSMutableDictionary dictionary];
-        wpRelayStatuses = [NSMutableDictionary dictionary];
-        // Self-test is unconditional, so even complete IPC failure leaves an
-        // explicit status report, unlike v0.2.23.
-        CP26WriteWallpaperRelay();
-        // Repeat the self-test on the main run loop after launch, regardless
-        // of the preference state.  The original constructor write may occur
-        // before the process-owned cache directory is ready to use.
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC),
-                       dispatch_get_main_queue(), ^{ CP26WriteWallpaperRelay(); });
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 12 * NSEC_PER_SEC),
-                       dispatch_get_main_queue(), ^{ CP26WriteWallpaperRelay(); });
-        if (wpRelayProbeEnabled) {
-            // Reissue requests after the separately launched wallpaper apps
-            // have time to start. This is a bounded diagnostic, not polling.
-            for (NSUInteger delay = 5; delay <= 80; delay += 15) {
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-                    (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                    CP26RequestWallpaperReports();
-                });
-            }
-        }
-        // Keep both listeners available even when appearance is disabled.
+        // Keep the restart listener available even when appearance is disabled.
         CFPreferencesAppSynchronize(CFSTR("com.tillman109.carplay26"));
         if (!CP26Bool(@"Enabled")) return;
         mode = [CP26Mode() copy];
@@ -1921,7 +1785,8 @@ static void CP26RequestWallpaperReports(void) {
         Boolean hasDockChoice = false;
         useHandsetDockMaterial = CFPreferencesGetAppBooleanValue(CFSTR("HandsetDockMaterial"), CFSTR("com.tillman109.carplay26"), &hasDockChoice);
         if (!hasDockChoice) useHandsetDockMaterial = YES;
-        dockGlassEnabled = useExistingDockLayout || useHandsetDockMaterial;
+        useClearerDockMaterial = CP26Bool(@"ClearerDockMaterial");
+        dockGlassEnabled = useExistingDockLayout || useHandsetDockMaterial || useClearerDockMaterial;
         dockLiquidStyle = CP26Bool(@"DockLiquidStyle");
         labelsEnabled = CP26Bool(@"GlassLabels");
         cardsEnabled = CP26Bool(@"GlassCards");

@@ -32,6 +32,22 @@
 			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>label</key>
+			<string>Clearer Dock Material</string>
+			<key>defaults</key>
+			<string>com.tillman109.carplay26</string>
+			<key>key</key>
+			<string>ClearerDockMaterial</string>
+			<key>default</key>
+			<false/>
+			<key>cellClass</key>
+			<string>CP26InfoSwitchCell</string>
+			<key>CP26Help</key>
+			<string>Optional: replaces the frosted dock effect with a lighter translucent tint across CarPlay. Keeps the existing dock layout and controls. Turn off to restore the previous finish. Restart CarPlay Services while parked to apply.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
 			<string>Glass Dock</string>
 			<key>defaults</key>
 			<string>com.tillman109.carplay26</string>
@@ -42,7 +58,7 @@
 			<key>cellClass</key>
 			<string>CP26InfoSwitchCell</string>
 			<key>CP26Help</key>
-<string>Uses the larger glass dock across apps, the Dashboard and the app grid on displays with a bottom dock. CarPlay positions Home, the clock and status indicators. Hides the Settings shortcut in the dock. Restart CarPlay Services to apply</string>
+			<string>Uses the larger glass dock across apps, the Dashboard and the app grid on displays with a bottom dock. CarPlay positions Home, the clock and status indicators. Hides the Settings shortcut in the dock. Restart CarPlay Services to apply</string>
 		</dict>
 		<dict>
 			<key>cell</key>
