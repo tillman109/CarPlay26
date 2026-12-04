@@ -1,3 +1,7 @@
+# CarPlay26 v0.2.114 — Native Messages row spacing and adaptive scroll arrows
+
+- Reserve cell-local space for native avatars, unread indicators, contact names and timestamps regardless of which side the scroll rail occupies. Apply the Spotify neutral chevron colours to native Messages scroll controls without adding backgrounds or changing actions. Preserve Spotify v0.2.113 layout and native limits. Device testing required.
+
 # CarPlay26 v0.2.113 — Native shortcut spacing and detail header continuity
 
 - Use exact, unique artwork-to-caption matches from the existing display-only parked cache for visible native shortcuts. Left-align artwork consistently, tighten the two-column visual spacing and first-shelf height while retaining native button sizes and hit-test fallback. Add window-aligned detail navigation background and reduce decorative detail artwork where safe. No changes to native list limits, actions or category counts. Device testing required.

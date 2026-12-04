@@ -26,6 +26,7 @@ void CP26CommunicationRowBackground(UITableViewCell *cell);
 void CP26LayoutMessage(UITableViewCell *cell);
 void CP26ConfigureContact(UICollectionReusableView *cell, UICollectionView *list, BOOL sectionHeader);
 void CP26CommunicationList(UIScrollView *list);
+void CP26MessageScrollArrows(UITableView *table);
 void CP26CommunicationSiriRow(UIView *header);
 #ifdef __cplusplus
 }

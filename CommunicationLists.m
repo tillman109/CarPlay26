@@ -127,11 +127,30 @@ void CP26LayoutMessage(UITableViewCell *cell) {
     CP26CommunicationStyle *s=CP26StyleForView(cell,YES);
     BOOL dark=cell.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
     BOOL rtl=cell.effectiveUserInterfaceLayoutDirection==UIUserInterfaceLayoutDirectionRightToLeft;
-    UIEdgeInsets insets=RowInsets(cell,58,29);
-    CGFloat x=rtl ? insets.right : insets.left;
-    CGFloat end=cell.bounds.size.width-(rtl ? insets.left : insets.right);
+    // The native rail can be on either side, and its wrapper can start well
+    // inside the window. Absolute screen insets alone can collapse both the
+    // avatar and title to the same cell-local X on a right-hand-drive display.
     CGFloat h=cell.bounds.size.height, cy=h/2;
-    [s set:[NSValue valueWithUIEdgeInsets:insets] key:@"separatorInset" on:cell];
+    CGFloat d=MIN(24,MAX(0,h-4));
+    UIImageView *unread=[parts respondsToSelector:@selector(unreadImageView)] ? parts.unreadImageView : nil;
+    UIImageView *leading=[parts respondsToSelector:@selector(leadingGlyphView)] ? parts.leadingGlyphView : nil;
+    BOOL hasUnread=Visible(unread) && unread.image;
+    BOOL hasLeading=Visible(leading) && leading.image && leading!=unread;
+    UIEdgeInsets markInsets=RowInsets(cell,10,0);
+    CGFloat markX=MAX(3,rtl ? markInsets.right : markInsets.left);
+    CGFloat markEnd=markX+(hasUnread ? 8 : 0)+(hasLeading ? 8 : 0);
+    UIEdgeInsets avatarInsets=RowInsets(cell,27,0);
+    CGFloat avatarX=MAX(MAX(6,rtl ? avatarInsets.right : avatarInsets.left),
+                        (hasUnread || hasLeading) ? markEnd+4 : 0);
+    UIEdgeInsets insets=RowInsets(cell,58,29);
+    CGFloat x=MAX(rtl ? insets.right : insets.left,avatarX+d+7);
+    CGFloat trailing=MAX(6,rtl ? insets.left : insets.right);
+    CGFloat end=cell.bounds.size.width-trailing;
+    // Very narrow rows keep the original native layout rather than clipping
+    // names or overlapping the time and accessory columns.
+    if (d<12 || end-x<72) { CP26StyleForView(cell,NO); return; }
+    UIEdgeInsets separators=rtl ? UIEdgeInsetsMake(0,trailing,0,x) : UIEdgeInsetsMake(0,x,0,trailing);
+    [s set:[NSValue valueWithUIEdgeInsets:separators] key:@"separatorInset" on:cell];
     [s set:[UIFont systemFontOfSize:12.2 weight:UIFontWeightMedium] key:@"font" on:title];
     [s set:Primary(dark) key:@"textColor" on:title];
 
@@ -150,7 +169,7 @@ void CP26LayoutMessage(UITableViewCell *cell) {
         if (Visible(glyph) && glyph.image) arrowX-=15;
         [s.positions place:status in:cell rect:RowBox(cell,arrowX,cy-6,12,12)];
     }
-    CGFloat timeWidth=(Visible(time) && time.text.length) ? MIN(MAX(0,(end-x)*.48),ceil([time sizeThatFits:CGSizeMake(CGFLOAT_MAX,h)].width)) : 0;
+    CGFloat timeWidth=(Visible(time) && time.text.length) ? MIN(MIN(MAX(0,(end-x)*.48),MAX(0,arrowX-x-34)),ceil([time sizeThatFits:CGSizeMake(CGFLOAT_MAX,h)].width)) : 0;
     if (timeWidth>0) [s.positions place:time in:cell rect:RowBox(cell,arrowX-5-timeWidth,0,timeWidth,h)];
     CGFloat textWidth=MAX(0,arrowX-10-timeWidth-x);
     BOOL twoLines=Visible(detail) && detail.text.length>0;
@@ -160,9 +179,7 @@ void CP26LayoutMessage(UITableViewCell *cell) {
         [s.positions place:detail in:cell rect:RowBox(cell,x,cy+2,textWidth,12)];
     }
     UIImageView *avatar=parts.primaryImageView;
-    CGFloat d=MIN(24,MAX(0,h-4));
-    UIEdgeInsets avatarInsets=RowInsets(cell,27,0);
-    CGRect avatarRect=RowBox(cell,rtl ? avatarInsets.right : avatarInsets.left,cy-d/2,d,d);
+    CGRect avatarRect=RowBox(cell,avatarX,cy-d/2,d,d);
     BOOL hasPhoto=Visible(avatar) && avatar.image;
     if (hasPhoto) {
         [s.positions place:avatar in:cell rect:avatarRect];
@@ -179,9 +196,30 @@ void CP26LayoutMessage(UITableViewCell *cell) {
         if (!CGRectEqualToRect(s.face.frame,avatarRect)) s.face.frame=avatarRect;
         if (s.face.layer.cornerRadius!=d/2) s.face.layer.cornerRadius=d/2;
     }
-    UIImageView *unread=[parts respondsToSelector:@selector(unreadImageView)] ? parts.unreadImageView : nil;
-    UIImageView *leading=[parts respondsToSelector:@selector(leadingGlyphView)] ? parts.leadingGlyphView : nil;
-    UIEdgeInsets markInsets=RowInsets(cell,10,0); CGFloat markX=rtl ? markInsets.right : markInsets.left;
-    if (Visible(unread) && unread.image) [s.positions place:unread in:cell rect:RowBox(cell,markX,cy-3.5,7,7)];
-    if (Visible(leading) && leading.image) [s.positions place:leading in:cell rect:RowBox(cell,markX+(Visible(unread) && unread.image ? 8 : 0),cy-3.5,7,7)];
+    if (hasUnread) [s.positions place:unread in:cell rect:RowBox(cell,markX,cy-3.5,7,7)];
+    if (hasLeading) [s.positions place:leading in:cell rect:RowBox(cell,markX+(hasUnread ? 8 : 0),cy-3.5,7,7)];
+}
+
+// Same neutral glyph treatment as Spotify. Match only the native static rail
+// and its buttons; keep their original layout, focus, enabled state and actions.
+void CP26MessageScrollArrows(UITableView *table) {
+    if (CP26AppForView(table)!=CP26MessagesApp) return;
+    CP26CommunicationStyle *s=CP26StyleForView(table,YES);
+    UIUserInterfaceStyle appearance=table.window.windowScene.traitCollection.userInterfaceStyle;
+    if (appearance==UIUserInterfaceStyleUnspecified) appearance=table.traitCollection.userInterfaceStyle;
+    UIColor *ink=[UIColor colorWithWhite:appearance==UIUserInterfaceStyleDark ? .90 : .25 alpha:1];
+    for (UIView *rail in table.subviews) {
+        if (![NSStringFromClass(rail.class) isEqualToString:@"_UIStaticScrollBar"]) continue;
+        for (UIView *button in rail.subviews) {
+            if (![NSStringFromClass(button.class) isEqualToString:@"_UIStaticScrollbarButton"]) continue;
+            for (UIView *child in button.subviews) {
+                if (![child isKindOfClass:UIImageView.class]) continue;
+                UIImageView *glyph=(UIImageView *)child;
+                if (!glyph.image || CGRectIsEmpty(glyph.bounds)) continue;
+                if (glyph.image.renderingMode!=UIImageRenderingModeAlwaysTemplate)
+                    [s set:[glyph.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] key:@"image" on:glyph];
+                [s set:ink key:@"tintColor" on:glyph];
+            }
+        }
+    }
 }

@@ -80,6 +80,10 @@ static void StyleKeypad(UIViewController *vc) {
 
 %group CommunicationTables
 %hook UITableView
+- (void)layoutSubviews {
+    %orig;
+    CP26MessageScrollArrows(self);
+}
 - (void)didMoveToWindow {
     %orig;
     if (self.window) {
@@ -89,7 +93,9 @@ static void StyleKeypad(UIViewController *vc) {
 }
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     %orig;
-    if (self.window && [self.traitCollection hasDifferentColorAppearanceComparedToTraitCollection:previous]) CP26CommunicationList(self);
+    if (self.window && [self.traitCollection hasDifferentColorAppearanceComparedToTraitCollection:previous]) {
+        CP26CommunicationList(self); CP26MessageScrollArrows(self);
+    }
 }
 %end
 %hook UITableViewCell
