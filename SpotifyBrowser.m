@@ -77,7 +77,7 @@ static void PaintRail(UITableView *table, NSMapTable<UIImageView *,CP26RailFace 
 @end
 
 @interface CP26RestrictedTable : NSObject
-@property(nonatomic,strong) UIView *canvas, *originalBackground, *continuation;
+@property(nonatomic,strong) UIView *canvas, *originalBackground, *continuation, *underlay;
 @property(nonatomic,strong) UIColor *originalColor;
 @property(nonatomic,strong) NSHashTable<UITableViewCell *> *cells;
 @property(nonatomic,strong) NSMapTable<UITableViewHeaderFooterView *,CP26RestrictedHeader *> *headers;
@@ -148,11 +148,31 @@ static void RestoreRestrictedHeader(UITableViewHeaderFooterView *header, CP26Res
         if ([view.backgroundColor isEqual:pair[1]]) view.backgroundColor=pair[0];
     }
 }
+static void NativeHeaderLabels(UIView *view, NSMutableArray<UILabel *> *labels, NSUInteger depth) {
+    if (!view || depth>4 || view.hidden || view.alpha<=.01 || [view isKindOfClass:UIControl.class]) return;
+    if ([view isKindOfClass:UILabel.class]) {
+        UILabel *label=(UILabel *)view;
+        if (label.text.length && label.font) [labels addObject:label];
+        return;
+    }
+    for (UIView *child in view.subviews) NativeHeaderLabels(child,labels,depth+1);
+}
 static void PaintRestrictedHeader(UITableViewHeaderFooterView *header, CP26RestrictedHeader *state, BOOL home) {
     // Native section labels (e.g. Wrapped) share the parked shelf font.
     // Keep native header frames, actions, accessibility and visible contents.
     UILabel *label=header.textLabel;
+    if (!label.text.length || label.hidden || label.alpha<=.01) {
+        NSMutableArray<UILabel *> *candidates=[NSMutableArray array];
+        NativeHeaderLabels(header.contentView,candidates,0);
+        if (candidates.count==1) label=candidates.firstObject;
+    }
     if (home && label && label.text.length && label.font && !label.hidden && label.alpha>.01) {
+        for (UILabel *previous in state.labels.keyEnumerator.allObjects) {
+            if (previous==label) continue;
+            NSArray *pair=[state.labels objectForKey:previous];
+            if ([previous.font isEqual:pair[1]]) previous.font=pair[0];
+            [state.labels removeObjectForKey:previous];
+        }
         NSArray *old=[state.labels objectForKey:label];
         UIFont *original=old && [label.font isEqual:old[1]] ? old[0] : label.font;
         UIFont *font=CP26HomeHeadingFont(header.bounds.size.width);
@@ -344,6 +364,7 @@ void CP26UpdateRestrictedBrowse(UITableView *table, BOOL enabled, BOOL home) {
             RestoreRestrictedHeader(header,[s.headers objectForKey:header]);
         [s.headers removeAllObjects];
         [s.continuation removeFromSuperview];
+        [s.underlay removeFromSuperview];
         if (table.backgroundView==s.canvas) table.backgroundView=s.originalBackground;
         if ([table.backgroundColor isEqual:UIColor.clearColor]) table.backgroundColor=s.originalColor;
         if (!table.opaque) table.opaque=s.originalOpaque;
@@ -353,7 +374,7 @@ void CP26UpdateRestrictedBrowse(UITableView *table, BOOL enabled, BOOL home) {
         return;
     }
     if (!s) {
-        s=[CP26RestrictedTable new]; s.canvas=CP26ReferenceCanvas();
+        s=[CP26RestrictedTable new]; s.canvas=CP26ReferenceCanvas(); s.underlay=CP26ReferenceCanvas();
         s.originalBackground=table.backgroundView; s.originalColor=table.backgroundColor; s.originalOpaque=table.opaque;
         s.cells=[NSHashTable weakObjectsHashTable];
         s.headers=[NSMapTable weakToStrongObjectsMapTable];
@@ -367,6 +388,12 @@ void CP26UpdateRestrictedBrowse(UITableView *table, BOOL enabled, BOOL home) {
     if (table.backgroundView!=s.canvas) { s.originalBackground=table.backgroundView; table.backgroundView=s.canvas; }
     if (![table.backgroundColor isEqual:UIColor.clearColor]) { s.originalColor=table.backgroundColor; table.backgroundColor=UIColor.clearColor; }
     if (table.opaque) table.opaque=NO;
+    // Fill the existing native parent surface behind the list (including
+    // the header band). Do not move or resize any native view.
+    if (table.superview && s.underlay.superview!=table.superview)
+        [table.superview insertSubview:s.underlay belowSubview:table];
+    if (table.superview && !CGRectEqualToRect(s.underlay.frame,table.superview.bounds))
+        s.underlay.frame=table.superview.bounds;
     // Fill only the native reserved bottom strip, without resizing the table.
     UIWindow *window=table.window;
     CGRect body=[table convertRect:table.bounds toView:window];

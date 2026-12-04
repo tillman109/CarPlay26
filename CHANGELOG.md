@@ -1,3 +1,7 @@
+# CarPlay26 v0.2.112 — Native shortcut refinements and detail styling
+
+- Extend the native restricted appearance renderer to eligible pushed Spotify lists, including playlists and albums. Compact the visible shortcut faces while retaining the verified native button geometry, match available title metadata to visible artwork, and refine section headers. Preserve native actions, touch targets, content limits and parked rendering. No category filtering or restricted-content restoration. Device testing required.
+
 # CarPlay26 v0.2.111 — Experimental native-only shortcut grid
 
 - Try a two-column arrangement for exactly four visible enabled native first-shelf buttons in restricted Spotify Home. Retain the native header, action and focus ownership, at least 61-point control height, native list limits and item counts. Use only available native titles or verified four-slot metadata. Restore the stock geometry on reuse or hit-test failure. No lower-category filtering or restricted-content restoration. WinPlay validation required before vehicle use.

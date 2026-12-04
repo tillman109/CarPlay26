@@ -1104,16 +1104,45 @@ static void LayoutNativeGrid(UITableViewCell *cell, UITableView *table) {
     g.applying=YES;
     BOOL dark=cell.window.windowScene.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
     UIColor *ink=dark ? UIColor.whiteColor : UIColor.blackColor;
-    // Use only accessible title strings or a verified one-to-one native
-    // four-slot model. Never inspect additional model slots or cached names.
+    // Read metadata only for the four existing enabled buttons. A unique
+    // artwork match permits display of its title, never another slot/action.
     CPListImageRowItem *model=CP26BrowseModel(table,path);
-    NSArray *images=nil, *titles=nil;
-    if ([model isKindOfClass:CPListImageRowItem.class] && model.gridImages.count==4 &&
-        [model respondsToSelector:@selector(imageTitles)]) {
-        NSArray *candidate=Host(model).imageTitles;
-        if ([candidate isKindOfClass:NSArray.class] && candidate.count==4) {
-            images=model.gridImages; titles=candidate;
+    if (![model isKindOfClass:CPListImageRowItem.class]) {
+        CPListTemplate *list=List(ListController(table));
+        // Restricted data sources can omit the public model getter. Only
+        // inspect the first shelf, and require all four covers to match.
+        id candidate=list.sections.firstObject.items.firstObject;
+        if ([candidate isKindOfClass:CPListImageRowItem.class]) {
+            CPListImageRowItem *row=candidate;
+            NSArray *covers=row.gridImages;
+            NSMutableIndexSet *matched=[NSMutableIndexSet indexSet];
+            if (covers.count>=4 && covers.count<=8) {
+                for (UIImageView *art in arts) {
+                    NSInteger index=NativeIndex(art.image,covers);
+                    if (index==NSNotFound || [matched containsIndex:(NSUInteger)index]) break;
+                    [matched addIndex:(NSUInteger)index];
+                }
+                if (matched.count==4) model=row;
+            }
         }
+    }
+    NSArray *images=nil, *titles=nil, *slots=nil;
+    if ([model isKindOfClass:CPListImageRowItem.class] && model.gridImages.count>=4 && model.gridImages.count<=8) {
+        images=model.gridImages;
+        NSMutableIndexSet *matched=[NSMutableIndexSet indexSet];
+        for (UIImageView *art in arts) {
+            NSInteger index=NativeIndex(art.image,images);
+            if (index==NSNotFound || [matched containsIndex:(NSUInteger)index]) break;
+            [matched addIndex:(NSUInteger)index];
+        }
+        if (matched.count!=4) images=nil;
+        if (images && [model respondsToSelector:@selector(imageTitles)]) {
+            id candidate=Host(model).imageTitles;
+            if ([candidate isKindOfClass:NSArray.class] && [candidate count]==images.count) titles=candidate;
+        }
+        NSDictionary *info=[model.userInfo isKindOfClass:NSDictionary.class]?model.userInfo:nil;
+        id candidate=info[@"items"];
+        if (images && [candidate isKindOfClass:NSArray.class] && [candidate count]==images.count) slots=candidate;
     }
     [CATransaction begin]; [CATransaction setDisableActions:YES];
     [UIView performWithoutAnimation:^{
@@ -1122,17 +1151,30 @@ static void LayoutNativeGrid(UITableViewCell *cell, UITableView *table) {
             UIControl *b=buttons[i]; UIImageView *art=arts[i];
             CGRect card=CGRectMake((i%2)*(cardWidth+gap),(i/2)*(height+gap),cardWidth,height);
             GridFrame(g,b,card);
-            NSString *title=AccessibleTitle(art.image,b,[model isKindOfClass:CPListImageRowItem.class]?model.text:@"");
-            if (!title && titles.count==4 && NativeIndex(art.image,images)==(NSInteger)i)
-                title=DisplayText(titles[i]);
+            NSString *shelfTitle=[model isKindOfClass:CPListImageRowItem.class]?model.text:@"";
+            NSString *title=AccessibleTitle(art.image,b,shelfTitle);
+            if (!title && !SameText(art.accessibilityLabel,shelfTitle)) {
+                NSString *label=DisplayText(art.accessibilityLabel);
+                if (label && ![@[@"image",@"button",@"artwork",@"album artwork",@"cover art"] containsObject:label.lowercaseString]) title=label;
+            }
+            NSInteger index=images.count ? NativeIndex(art.image,images) : NSNotFound;
+            if (!title && index!=NSNotFound) {
+                if (titles.count) title=DisplayText(titles[index]);
+                id slot=slots.count ? slots[index] : nil;
+                if (!title && [slot isKindOfClass:NSDictionary.class])
+                    title=DisplayText(slot[@"title"]) ?: DisplayText(slot[@"name"]);
+            }
+            if (!title && IsLikedSongsArtwork(art.image)) title=@"Liked Songs";
             CALayer *back=[g.backings objectForKey:b];
             if (!back) {
                 back=[CALayer layer]; back.cornerRadius=8;
                 [b.layer insertSublayer:back atIndex:0]; [g.backings setObject:back forKey:b];
             }
-            back.frame=b.bounds; back.backgroundColor=[ink colorWithAlphaComponent:dark?.13:.12].CGColor;
+            // Compact visible face, preserving the confirmed native 61pt hit area.
+            CGFloat faceHeight=MIN(height,46), faceTop=(height-faceHeight)/2;
+            back.frame=CGRectMake(0,faceTop,cardWidth,faceHeight); back.backgroundColor=[ink colorWithAlphaComponent:dark?.13:.12].CGColor;
             back.hidden=b.highlighted || b.focused;
-            CGFloat side=MIN(43,height-12), x=title.length?6:(cardWidth-side)/2;
+            CGFloat side=MIN(34,faceHeight-10), x=title.length?6:(cardWidth-side)/2;
             GridFrame(g,art,CGRectMake(x,(height-side)/2,side,side));
             UILabel *caption=[g.captions objectForKey:b];
             if (!caption) {
@@ -1141,8 +1183,8 @@ static void LayoutNativeGrid(UITableViewCell *cell, UITableView *table) {
                 [b addSubview:caption]; [g.captions setObject:caption forKey:b];
             }
             caption.text=title; caption.hidden=!title.length; caption.textColor=ink;
-            caption.font=[UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
-            caption.frame=CGRectMake(side+12,0,MAX(0,cardWidth-side-18),height);
+            caption.font=[UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
+            caption.frame=CGRectMake(side+12,faceTop,MAX(0,cardWidth-side-18),faceHeight);
         }
     }];
     [CATransaction commit];
@@ -1371,7 +1413,8 @@ void CP26HomeTableLayout(UITableView *table) {
         // Keep the parked renderer detached. The separate native grid only
         // arranges the exposed first-row controls; no custom actions or content.
         BOOL root=CarWindow(table.window) && RestrictedRoot(owner);
-        CP26UpdateRestrictedBrowse(table,root,root && owner.tabBarController.selectedIndex==0);
+        BOOL detail=CarWindow(table.window) && CP26IsBrowseDetail(owner);
+        CP26UpdateRestrictedBrowse(table,root || detail,root && owner.tabBarController.selectedIndex==0);
         for (UITableViewCell *cell in table.visibleCells)
             if (HostClass(cell,@"CPSImageRowCell")) LayoutNativeGrid(cell,table);
         for (UITableViewCell *cell in nativeGridCells.allObjects) {
@@ -1409,7 +1452,12 @@ void CP26HomeTableLayout(UITableView *table) {
 void CP26HomeListAppeared(UIViewController *vc) {
     if (!CP26HomeEnabled || !NSThread.isMainThread || !CarWindow(vc.viewIfLoaded.window)) return;
     UITableView *table = NativeTable(vc);
-    if (Limited(table) && RestrictedRoot(vc)) { CP26HomeTableLayout(table); return; }
+    if (Limited(table)) {
+        // Style eligible pushed lists immediately, without reading parked metadata.
+        if (table) CP26HomeTableLayout(table);
+        return;
+    }
+    if (table && CP26IsBrowseDetail(vc)) CP26HomeTableLayout(table);
     CP26HomeSession *home = table ? Session(table) : nil;
     if (home) {
         CancelRequest(home);
