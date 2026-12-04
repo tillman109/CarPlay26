@@ -20,6 +20,7 @@ static void RefreshSurfaces(UIView *view) {
         CP26StyleForView(view, NO);
     } else if ([view isKindOfClass:UITableView.class] || [view isKindOfClass:NSClassFromString(@"CNContactListCollectionView")]) {
         CP26CommunicationList((UIScrollView *)view);
+        if ([view isKindOfClass:UITableView.class]) CP26MessageBackdropContinuation((UITableView *)view);
     } else if ([view isKindOfClass:UITableViewCell.class] && CP26AppForView(view)!=CP26OtherApp) {
         CP26CommunicationRowBackground((UITableViewCell *)view);
         [view setNeedsLayout];
@@ -135,12 +136,16 @@ CP26CommunicationApp CP26AppForView(UIView *view) {
     }
     [_face removeFromSuperview];
     [_field removeFromSuperview];
+    [_continuation removeFromSuperview];
 }
 @end
 
+static char key;
+CP26CommunicationStyle *CP26ExistingStyleForView(UIView *view) {
+    return objc_getAssociatedObject(view, &key);
+}
 CP26CommunicationStyle *CP26StyleForView(UIView *view, BOOL active) {
-    static char key;
-    CP26CommunicationStyle *style = objc_getAssociatedObject(view, &key);
+    CP26CommunicationStyle *style = CP26ExistingStyleForView(view);
     if (active && !style) {
         style = [CP26CommunicationStyle new];
         objc_setAssociatedObject(view, &key, style, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

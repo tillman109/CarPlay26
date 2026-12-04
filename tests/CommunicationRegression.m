@@ -58,6 +58,33 @@ static void CheckConversation(void) {
     assert(CGRectGetMinX([cell.primaryLabel convertRect:cell.primaryLabel.bounds toView:cell]) >= CGRectGetMaxX(cell.trailingLabel.frame));
 }
 
+static void CheckMessageBackdrop(void) {
+    fixtureApp=CP26MessagesApp;
+    UIWindow *window=[[UIWindow alloc] initWithFrame:CGRectMake(0,0,400,416)];
+    window.hidden=NO;
+    UITableView *table=[[UITableView alloc] initWithFrame:CGRectMake(0,40,400,331) style:UITableViewStylePlain];
+    [window addSubview:table];
+    CP26CommunicationList(table);
+    CGRect original=table.frame;
+    CP26MessageBackdropContinuation(table);
+    CP26CommunicationStyle *style=CP26ExistingStyleForView(table);
+    UIView *strip=style.continuation;
+    assert(strip.superview==window && CGRectEqualToRect(strip.frame,CGRectMake(0,371,400,45)));
+    assert(!strip.userInteractionEnabled && strip.accessibilityElementsHidden);
+    assert(CGRectEqualToRect(table.frame,original));
+    for (unsigned i=0;i<20;i++) CP26MessageBackdropContinuation(table);
+    assert(style.continuation==strip && strip.superview==window);
+    table.hidden=YES; CP26MessageBackdropContinuation(table); assert(!strip.superview);
+    table.hidden=NO; CP26MessageBackdropContinuation(table); assert(strip.superview==window);
+    table.frame=CGRectMake(0,40,400,180); CP26MessageBackdropContinuation(table); assert(!strip.superview);
+    table.frame=original; CP26MessageBackdropContinuation(table); assert(strip.superview==window);
+    [table removeFromSuperview]; CP26MessageBackdropContinuation(table); assert(!strip.superview);
+    [window addSubview:table]; CP26CommunicationList(table); CP26MessageBackdropContinuation(table);
+    assert(strip.superview==window);
+    CP26StyleForView(table,NO); assert(!strip.superview);
+    window.hidden=YES;
+}
+
 static void CheckContact(void) {
     fixtureApp = CP26PhoneApp;
     UICollectionViewFlowLayout *layout = [UICollectionViewFlowLayout new];
@@ -139,7 +166,7 @@ static void CheckSpotifyAppearance(void) {
 
 int main(void) {
     @autoreleasepool {
-        CheckConversation(); CheckContact(); CheckKeypad(); CheckSpotifyAppearance();
+        CheckConversation(); CheckMessageBackdrop(); CheckContact(); CheckKeypad(); CheckSpotifyAppearance();
         puts("Passed conversation layout, cell reuse, native contact configuration and handset/CarPlay keypad routing");
     }
     return 0;

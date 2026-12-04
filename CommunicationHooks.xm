@@ -83,6 +83,7 @@ static void StyleKeypad(UIViewController *vc) {
 - (void)layoutSubviews {
     %orig;
     CP26MessageScrollArrows(self);
+    CP26MessageBackdropContinuation(self);
 }
 - (void)didMoveToWindow {
     %orig;
@@ -90,11 +91,13 @@ static void StyleKeypad(UIViewController *vc) {
         if (CP26AppForView(self)==CP26MessagesApp) InstallTemplateHooks();
         CP26CommunicationList(self);
     }
+    CP26MessageBackdropContinuation(self);
 }
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     %orig;
     if (self.window && [self.traitCollection hasDifferentColorAppearanceComparedToTraitCollection:previous]) {
         CP26CommunicationList(self); CP26MessageScrollArrows(self);
+        CP26MessageBackdropContinuation(self);
     }
 }
 %end

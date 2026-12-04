@@ -200,6 +200,48 @@ void CP26LayoutMessage(UITableViewCell *cell) {
     if (hasLeading) [s.positions place:leading in:cell rect:RowBox(cell,markX+(hasUnread ? 8 : 0),cy-3.5,7,7)];
 }
 
+// Match the list's existing window-aligned material in the reserved bottom
+// strip. The table and native dock stay where they are; never extend the list
+// or change the dock's input, layering, or appearance configuration.
+void CP26MessageBackdropContinuation(UITableView *table) {
+    UIWindow *window=table.window;
+    CP26CommunicationStyle *s=CP26ExistingStyleForView(table);
+    if (!s) return;
+    if (!window || CP26AppForView(table)!=CP26MessagesApp) {
+        [s.continuation removeFromSuperview];
+        return;
+    }
+    CGRect bounds=window.bounds;
+    CGRect body=[table convertRect:table.bounds toView:window];
+    CGFloat gap=CGRectGetMaxY(bounds)-CGRectGetMaxY(body);
+    BOOL visible=YES;
+    for (UIView *v=table; v; v=v.superview) {
+        if (v.hidden || v.alpha<.01) { visible=NO; break; }
+        if (v==window) break;
+    }
+    // Only a wide, visible list ending near the bottom of its own scene
+    // qualifies. Do not paint over an arbitrary short table or another app.
+    CGFloat width=CGRectGetWidth(bounds), height=CGRectGetHeight(bounds);
+    CGRect overlap=CGRectIntersection(body,bounds);
+    if (!visible || !s.field || table.backgroundView!=s.field || width<=0 || height<=0 || CGRectIsNull(overlap) ||
+        CGRectGetWidth(overlap)<width*.75 || CGRectGetHeight(overlap)<height*.55 ||
+        gap<1 || gap>MIN(width*.15,height*.25)) {
+        [s.continuation removeFromSuperview];
+        return;
+    }
+    if (!s.continuation) s.continuation=[CP26CommunicationBackdrop new];
+    // Match the list backdrop's effective appearance, not the handset theme.
+    UIUserInterfaceStyle appearance=s.field.traitCollection.userInterfaceStyle;
+    if (s.continuation.overrideUserInterfaceStyle!=appearance)
+        s.continuation.overrideUserInterfaceStyle=appearance;
+    CGRect strip=CGRectMake(CGRectGetMinX(bounds),CGRectGetMaxY(body),width,gap);
+    if (!CGRectEqualToRect(s.continuation.frame,strip)) {
+        s.continuation.frame=strip;
+        [s.continuation setNeedsDisplay];
+    }
+    if (s.continuation.superview!=window) [window addSubview:s.continuation];
+}
+
 // Same neutral glyph treatment as Spotify. Match only the native static rail
 // and its buttons; keep their original layout, focus, enabled state and actions.
 void CP26MessageScrollArrows(UITableView *table) {

@@ -1,3 +1,7 @@
+# CarPlay26 v0.2.115 — Messages background continuity behind dock
+
+- Extend the existing window-aligned Messages backdrop into the bounded native bottom strip using a noninteractive decoration. Match the list appearance, update on layout and theme changes, and remove the continuation when styling is restored or the list detaches. Preserve the native dock, list geometry, row alignment, scroll actions and Spotify styling. Device testing required.
+
 # CarPlay26 v0.2.114 — Native Messages row spacing and adaptive scroll arrows
 
 - Reserve cell-local space for native avatars, unread indicators, contact names and timestamps regardless of which side the scroll rail occupies. Apply the Spotify neutral chevron colours to native Messages scroll controls without adding backgrounds or changing actions. Preserve Spotify v0.2.113 layout and native limits. Device testing required.
