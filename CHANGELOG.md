@@ -1,3 +1,7 @@
+# CarPlay26 v0.2.108 — Bare adaptive scroll chevrons and native section backgrounds
+
+- Remove the circular arrow decorations while retaining adaptive neutral glyphs and native scroll controls. Clear neutral native section header backings in restricted lists with reversible appearance state, without altering template contents, row sizes, focus, hit regions or driving limits. Device testing required.
+
 # CarPlay26 v0.2.107 — Adaptive scroll arrows and Home diagnostics
 
 - Style native Spotify scroll glyphs with adaptive neutral tint and subtle circular decoration in parked and restricted modes, retaining native control geometry and actions. Refine restricted shelf heading alignment and report visible artwork versus other rows. No restored or hidden restricted items, no list-limit changes. Device testing required.

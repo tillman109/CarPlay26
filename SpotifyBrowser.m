@@ -13,14 +13,11 @@ static char restrictedKey, restrictedCellKey;
 @interface CP26RailFace : NSObject
 @property(nonatomic,strong) UIImage *originalImage, *appliedImage;
 @property(nonatomic,strong) UIColor *originalTint, *appliedTint;
-@property(nonatomic,strong) CALayer *disc;
 @end
 @implementation CP26RailFace
-- (void)dealloc { [_disc removeFromSuperlayer]; }
 @end
 
 static void RestoreRailImage(UIImageView *image, CP26RailFace *face) {
-    [face.disc removeFromSuperlayer];
     if (image.image==face.appliedImage) image.image=face.originalImage;
     if ([image.tintColor isEqual:face.appliedTint]) image.tintColor=face.originalTint;
 }
@@ -33,7 +30,6 @@ static void PaintRail(UITableView *table, NSMapTable<UIImageView *,CP26RailFace 
     NSMutableSet<UIImageView *> *seen=[NSMutableSet set];
     BOOL dark=table.window.windowScene.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
     UIColor *ink=[UIColor colorWithWhite:dark ? .90 : .25 alpha:1];
-    CGFloat u=MIN(1.2,MAX(.85,table.window.bounds.size.width/400.0));
     for (UIView *rail in table.subviews) {
         if (![NSStringFromClass(rail.class) isEqualToString:@"_UIStaticScrollBar"] || rail.hidden || rail.alpha<=.01) continue;
         for (UIView *button in rail.subviews) {
@@ -42,10 +38,6 @@ static void PaintRail(UITableView *table, NSMapTable<UIImageView *,CP26RailFace 
                 if (![child isKindOfClass:UIImageView.class] || child.hidden || child.alpha<=.01) continue;
                 UIImageView *image=(UIImageView *)child;
                 if (!image.image || CGRectIsEmpty(image.bounds)) continue;
-                CGFloat diameter=MIN(30*u,MIN(button.bounds.size.width,button.bounds.size.height)-2);
-                CGRect glyph=[image convertRect:image.bounds toView:button];
-                CGRect circle=CGRectMake(CGRectGetMidX(glyph)-diameter/2,CGRectGetMidY(glyph)-diameter/2,diameter,diameter);
-                if (diameter<22 || !CGRectContainsRect(button.bounds,circle)) continue;
                 [seen addObject:image];
                 CP26RailFace *face=[faces objectForKey:image];
                 if (!face) { face=[CP26RailFace new]; [faces setObject:face forKey:image]; }
@@ -57,15 +49,6 @@ static void PaintRail(UITableView *table, NSMapTable<UIImageView *,CP26RailFace 
                 face.appliedTint=ink;
                 if (image.image!=face.appliedImage) image.image=face.appliedImage;
                 if (![image.tintColor isEqual:ink]) image.tintColor=ink;
-                if (!face.disc) face.disc=[CALayer layer];
-                if (face.disc.superlayer!=button.layer) [button.layer insertSublayer:face.disc below:image.layer];
-                [CATransaction begin]; [CATransaction setDisableActions:YES];
-                face.disc.frame=circle; face.disc.cornerRadius=diameter/2;
-                face.disc.backgroundColor=[UIColor colorWithWhite:dark ? 1 : 0 alpha:dark ? .12 : .075].CGColor;
-                face.disc.borderColor=[UIColor colorWithWhite:1 alpha:dark ? .17 : .55].CGColor;
-                face.disc.borderWidth=.55;
-                face.disc.opacity=image.alpha;
-                [CATransaction commit];
             }
         }
     }
@@ -85,10 +68,18 @@ static void PaintRail(UITableView *table, NSMapTable<UIImageView *,CP26RailFace 
 @implementation CP26RestrictedCell
 @end
 
+@interface CP26RestrictedHeader : NSObject
+@property(nonatomic,strong) NSMapTable<UIView *,NSArray *> *fills;
+@property(nonatomic,strong) UIBackgroundConfiguration *originalConfig, *appliedConfig;
+@end
+@implementation CP26RestrictedHeader
+@end
+
 @interface CP26RestrictedTable : NSObject
 @property(nonatomic,strong) UIView *canvas, *originalBackground, *continuation;
 @property(nonatomic,strong) UIColor *originalColor;
 @property(nonatomic,strong) NSHashTable<UITableViewCell *> *cells;
+@property(nonatomic,strong) NSMapTable<UITableViewHeaderFooterView *,CP26RestrictedHeader *> *headers;
 @property(nonatomic,strong) NSMapTable<UIImageView *,CP26RailFace *> *railFaces;
 @property(nonatomic) BOOL originalOpaque, applying;
 @end
@@ -140,6 +131,38 @@ static BOOL PaintRestrictedFill(CP26RestrictedCell *s, UIView *v, UIColor *tint)
     v.backgroundColor=tint;
     return YES;
 }
+// Native section headings can arrive independently of artwork cells (e.g.
+// Wrapped). Remove only neutral backing fills; leave text, bounds, focus,
+// accessibility and header interaction unchanged.
+static void RestoreRestrictedHeader(UITableViewHeaderFooterView *header, CP26RestrictedHeader *state) {
+    if (state.appliedConfig && [header.backgroundConfiguration isEqual:state.appliedConfig])
+        header.backgroundConfiguration=state.originalConfig;
+    for (UIView *view in state.fills.keyEnumerator.allObjects) {
+        NSArray *pair=[state.fills objectForKey:view];
+        if ([view.backgroundColor isEqual:pair[1]]) view.backgroundColor=pair[0];
+    }
+}
+static void PaintRestrictedHeader(UITableViewHeaderFooterView *header, CP26RestrictedHeader *state) {
+    UIBackgroundConfiguration *bg=header.backgroundConfiguration;
+    if (bg && !bg.customView && ![bg isEqual:state.appliedConfig] &&
+        NeutralFill(bg.backgroundColor,header.traitCollection)) {
+        state.originalConfig=bg;
+        UIBackgroundConfiguration *clear=[bg copy];
+        clear.backgroundColor=UIColor.clearColor;
+        header.backgroundConfiguration=clear;
+        state.appliedConfig=header.backgroundConfiguration;
+    }
+    NSMutableArray<UIView *> *surfaces=[NSMutableArray arrayWithObjects:header,header.contentView,nil];
+    if (header.backgroundView) [surfaces addObject:header.backgroundView];
+    for (UIView *view in surfaces) {
+        if ([view isKindOfClass:UIControl.class] || [view isKindOfClass:UIImageView.class] ||
+            [view isKindOfClass:UIVisualEffectView.class]) continue;
+        if (!NeutralFill(view.backgroundColor,view.traitCollection)) continue;
+        [state.fills setObject:@[view.backgroundColor,UIColor.clearColor] forKey:view];
+        view.backgroundColor=UIColor.clearColor;
+    }
+}
+
 static BOOL RestrictedCellClass(UITableViewCell *cell) {
     return [cell isKindOfClass:NSClassFromString(@"CPSImageRowCell")] ||
         [cell isKindOfClass:NSClassFromString(@"CPSTableCell")] ||
@@ -295,6 +318,9 @@ void CP26UpdateRestrictedBrowse(UITableView *table, BOOL enabled) {
         s.applying=YES;
         for (UITableViewCell *cell in s.cells.allObjects) RestoreRestrictedCell(cell);
         RestoreRail(s.railFaces);
+        for (UITableViewHeaderFooterView *header in s.headers.keyEnumerator.allObjects)
+            RestoreRestrictedHeader(header,[s.headers objectForKey:header]);
+        [s.headers removeAllObjects];
         [s.continuation removeFromSuperview];
         if (table.backgroundView==s.canvas) table.backgroundView=s.originalBackground;
         if ([table.backgroundColor isEqual:UIColor.clearColor]) table.backgroundColor=s.originalColor;
@@ -308,6 +334,7 @@ void CP26UpdateRestrictedBrowse(UITableView *table, BOOL enabled) {
         s=[CP26RestrictedTable new]; s.canvas=CP26ReferenceCanvas();
         s.originalBackground=table.backgroundView; s.originalColor=table.backgroundColor; s.originalOpaque=table.opaque;
         s.cells=[NSHashTable weakObjectsHashTable];
+        s.headers=[NSMapTable weakToStrongObjectsMapTable];
         s.railFaces=[NSMapTable weakToStrongObjectsMapTable];
         objc_setAssociatedObject(table,&restrictedKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         if (!restrictedTables) restrictedTables=[NSHashTable weakObjectsHashTable];
@@ -342,6 +369,23 @@ void CP26UpdateRestrictedBrowse(UITableView *table, BOOL enabled) {
         CP26RestrictedCell *paint=objc_getAssociatedObject(cell,&restrictedCellKey);
         if (paint.divider) paint.divider.hidden=path && path.section+1==table.numberOfSections &&
             path.row+1==[table numberOfRowsInSection:path.section];
+    }
+    NSMutableSet<UITableViewHeaderFooterView *> *visibleHeaders=[NSMutableSet set];
+    for (NSIndexPath *path in table.indexPathsForVisibleRows) {
+        UITableViewHeaderFooterView *header=[table headerViewForSection:path.section];
+        if (!header || header.hidden || header.alpha<=.01 || !header.window || [visibleHeaders containsObject:header]) continue;
+        [visibleHeaders addObject:header];
+        CP26RestrictedHeader *state=[s.headers objectForKey:header];
+        if (!state) {
+            state=[CP26RestrictedHeader new]; state.fills=[NSMapTable weakToStrongObjectsMapTable];
+            [s.headers setObject:state forKey:header];
+        }
+        PaintRestrictedHeader(header,state);
+    }
+    for (UITableViewHeaderFooterView *header in s.headers.keyEnumerator.allObjects) {
+        if ([visibleHeaders containsObject:header]) continue;
+        RestoreRestrictedHeader(header,[s.headers objectForKey:header]);
+        [s.headers removeObjectForKey:header];
     }
     s.applying=NO;
 }
