@@ -20,7 +20,7 @@ BOOL CP26ActivateBarItem(UIBarButtonItem *item, UIControl *control) {
 @property(nonatomic,weak) UINavigationBar *bar;
 @property(nonatomic,strong) UIButton *back, *action;
 @property(nonatomic,strong) UILabel *menuTitle;
-@property(nonatomic,strong) UIView *backGlass, *actionGlass;
+@property(nonatomic,strong) UIView *backGlass, *actionGlass, *detailCanvas;
 @property(nonatomic,weak) UIControl *nativeBack, *nativeAction;
 @property(nonatomic,weak) UIBarButtonItem *left, *right;
 @property(nonatomic,strong) NSMapTable<UIView *,NSNumber *> *suppressed;
@@ -167,6 +167,7 @@ static void Detach(CP26Header *s) {
         if ([s.bar.backgroundColor isEqual:UIColor.clearColor]) s.bar.backgroundColor=s.originalColor;
         if (!s.bar.opaque) s.bar.opaque=s.originalOpaque;
     }
+    [s.detailCanvas removeFromSuperview];
     [s.back removeFromSuperview]; [s.action removeFromSuperview]; [s.menuTitle removeFromSuperview];
     [headerBars removeObject:s.bar];
     objc_setAssociatedObject(s.bar,&headerKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -258,6 +259,15 @@ void CP26LayoutHeader(UINavigationBar *bar) {
     if (![bar.backgroundColor isEqual:UIColor.clearColor]) bar.backgroundColor=UIColor.clearColor;
     for (UIView *v in bar.subviews) if ([NSStringFromClass(v.class) containsString:@"BarBackground"]) Suppress(s,v,keep);
     RestoreUnused(s,keep);
+    // Detail pages share the list's window-aligned gradient. Keep the
+    // canvas behind every native control and out of the hit-test hierarchy.
+    if (!s.player) {
+        if (!s.detailCanvas) s.detailCanvas=CP26ReferenceCanvas();
+        if (s.detailCanvas.superview!=bar) [bar insertSubview:s.detailCanvas atIndex:0];
+        else if (bar.subviews.firstObject!=s.detailCanvas) [bar sendSubviewToBack:s.detailCanvas];
+        if (!CGRectEqualToRect(s.detailCanvas.frame,bar.bounds)) s.detailCanvas.frame=bar.bounds;
+        [s.detailCanvas setNeedsLayout];
+    } else [s.detailCanvas removeFromSuperview];
     // Native layouts can insert new content above the controls. Avoid cycling
     // the order of our own views every time a track or timestamp updates.
     NSUInteger lastNative=0;

@@ -296,6 +296,7 @@ static void QueueLayout(CP26HomeSession *s) {
 
 // A shortcut's position can change between launches. Cache only titles
 // confirmed against Recents, keyed by the Home artwork actually displayed.
+static NSDictionary<NSString *,NSString *> *parkedShortcutCaptions;
 static NSString *const recentsCacheKey = @"com.tillman109.carplay26.spotify.recentsCaptions.v1";
 
 static BOOL IsRecents(CPListTemplate *list, NSString *tabTitle) {
@@ -524,7 +525,7 @@ CGFloat CP26HomeHeight(UITableView *table, NSIndexPath *path, CGFloat original) 
         // never alter the native data source's item or section counts.
         if (NativeGridPath(table,path) && original>=110 && original<=150 &&
             [CP26BrowseModel(table,path) isKindOfClass:CPListImageRowItem.class])
-            return MAX(original,188);
+            return MAX(original,180);
         return original;
     }
     NSUInteger tab=BrowseTab(table);
@@ -719,6 +720,20 @@ static NSArray<CP26HomeEntry *> *Entries(CPListImageRowItem *row, UITableViewCel
         entry.detail = detail;
         entry.enabled = row.isEnabled && (!detail || detail.isEnabled);
         [entries addObject:entry];
+    }
+    // Keep only the display titles of native-matched, enabled shortcuts that
+    // actually rendered while parked. No model objects or actions survive.
+    if (shortcut && s.table && !Limited(s.table)) {
+        NSMutableDictionary *captions=[NSMutableDictionary dictionary];
+        for (CP26HomeEntry *entry in entries) {
+            NSInteger i=entry.nativeIndex;
+            if (!entry.enabled || !entry.title.length || i<0 || i==NSNotFound || (NSUInteger)i>=images.count) continue;
+            UIImage *cover=images[i];
+            if (NativeIndex(cover,images)!=i) continue;
+            NSString *key=[ArtworkPrint(cover) base64EncodedStringWithOptions:0];
+            if (key.length) captions[key]=entry.title;
+        }
+        parkedShortcutCaptions=[captions copy];
     }
     return entries;
 }
@@ -1086,7 +1101,7 @@ static void LayoutNativeGrid(UITableViewCell *cell, UITableView *table) {
     if (CGRectIsEmpty(head) || CGRectGetMaxY(head)>CGRectGetHeight(cell.bounds)-2*minHeight-6) {
         RestoreNativeGrid(cell); return;
     }
-    CGFloat gap=6, left=MAX(8,CGRectGetMinX(nativeStack)), top=CGRectGetMaxY(head)+3;
+    CGFloat gap=4, left=MAX(8,CGRectGetMinX(nativeStack)), top=CGRectGetMaxY(head)+2;
     CGFloat width=MIN(CGRectGetWidth(nativeStack),CGRectGetWidth(cell.bounds)-left-8);
     CGFloat cardWidth=floor((width-gap)/2), height=ceil(minHeight);
     CGRect grid=CGRectMake(left,top,2*cardWidth+gap,2*height+gap);
@@ -1144,6 +1159,9 @@ static void LayoutNativeGrid(UITableViewCell *cell, UITableView *table) {
         id candidate=info[@"items"];
         if (images && [candidate isKindOfClass:NSArray.class] && [candidate count]==images.count) slots=candidate;
     }
+    // Reuse display-only captions learned by the parked renderer. No cached
+    // items, actions, additional slots or approximate positional matches.
+    NSDictionary *knownCaptions=[NSUserDefaults.standardUserDefaults dictionaryForKey:recentsCacheKey];
     [CATransaction begin]; [CATransaction setDisableActions:YES];
     [UIView performWithoutAnimation:^{
         GridFrame(g,stack,grid);
@@ -1165,17 +1183,28 @@ static void LayoutNativeGrid(UITableViewCell *cell, UITableView *table) {
                     title=DisplayText(slot[@"title"]) ?: DisplayText(slot[@"name"]);
             }
             if (!title && IsLikedSongsArtwork(art.image)) title=@"Liked Songs";
+            if (!title) {
+                NSString *key=[ArtworkPrint(art.image) base64EncodedStringWithOptions:0];
+                // Require a unique cover among the four current controls.
+                NSUInteger matches=0;
+                if (key.length) for (UIImageView *candidate in arts)
+                    if ([ArtworkPrint(candidate.image) isEqual:ArtworkPrint(art.image)]) matches++;
+                if (matches==1) title=DisplayText(parkedShortcutCaptions[key]) ?: DisplayText(knownCaptions[key]);
+            }
             CALayer *back=[g.backings objectForKey:b];
             if (!back) {
                 back=[CALayer layer]; back.cornerRadius=8;
                 [b.layer insertSublayer:back atIndex:0]; [g.backings setObject:back forKey:b];
             }
             // Compact visible face, preserving the confirmed native 61pt hit area.
-            CGFloat faceHeight=MIN(height,46), faceTop=(height-faceHeight)/2;
+            CGFloat faceHeight=MIN(height,50);
+            // Move the two visible card faces toward the middle gap, without
+            // moving their artwork outside the original-size native buttons.
+            CGFloat faceTop=(i/2==0) ? height-faceHeight-2 : 2;
             back.frame=CGRectMake(0,faceTop,cardWidth,faceHeight); back.backgroundColor=[ink colorWithAlphaComponent:dark?.13:.12].CGColor;
             back.hidden=b.highlighted || b.focused;
-            CGFloat side=MIN(34,faceHeight-10), x=title.length?6:(cardWidth-side)/2;
-            GridFrame(g,art,CGRectMake(x,(height-side)/2,side,side));
+            CGFloat side=MIN(34,faceHeight-10), x=6;
+            GridFrame(g,art,CGRectMake(x,faceTop+(faceHeight-side)/2,side,side));
             UILabel *caption=[g.captions objectForKey:b];
             if (!caption) {
                 caption=[UILabel new]; caption.userInteractionEnabled=NO; caption.accessibilityElementsHidden=YES;
@@ -1607,7 +1636,7 @@ static void AppendHomeInventory(UIViewController *vc, NSMutableString *report,
                     [report appendFormat:@"HOME_NATIVE_GRID section=%ld row=%ld stack=%@ titles=%lu\n",
                         (long)path.section,(long)path.row,NSStringFromCGRect(grid.stack.frame),(unsigned long)captions];
                     for (UIControl *button in NativeButtons(cell))
-                        [report appendFormat:@"HOME_NATIVE_GRID_BUTTON frame=%@ enabled=%d\n",NSStringFromCGRect(button.frame),button.enabled];
+                        [report appendFormat:@"HOME_NATIVE_GRID_BUTTON frame=%@ enabled=%d caption=%d\n",NSStringFromCGRect(button.frame),button.enabled,[grid.captions objectForKey:button].text.length>0];
                 }
             }
             [report appendFormat:@"HOME_ROW_TYPES visibleArtworkRows=%lu visibleOtherRows=%lu inspected=%lu\n",

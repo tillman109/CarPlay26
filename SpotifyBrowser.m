@@ -64,6 +64,7 @@ static void PaintRail(UITableView *table, NSMapTable<UIImageView *,CP26RailFace 
 @property(nonatomic,strong) CALayer *divider;
 @property(nonatomic,strong) NSMapTable<UIImageView *, NSArray *> *headingIcons;
 @property(nonatomic,strong) NSMapTable<UILabel *, NSArray *> *headingFrames;
+@property(nonatomic,strong) NSMapTable<UIImageView *, NSArray *> *detailArtFrames;
 @end
 @implementation CP26RestrictedCell
 @end
@@ -91,6 +92,10 @@ static void RestoreRestrictedCell(UITableViewCell *cell) {
     CP26RestrictedCell *s=objc_getAssociatedObject(cell,&restrictedCellKey);
     if (!s) return;
     [s.divider removeFromSuperlayer];
+    for (UIImageView *art in s.detailArtFrames.keyEnumerator.allObjects) {
+        NSArray *pair=[s.detailArtFrames objectForKey:art];
+        if (CGRectEqualToRect(art.frame,[pair[1] CGRectValue])) art.frame=[pair[0] CGRectValue];
+    }
     for (UIImageView *icon in s.headingIcons.keyEnumerator.allObjects) {
         NSArray *pair=[s.headingIcons objectForKey:icon];
         if (CGRectEqualToRect(icon.frame,[pair[1] CGRectValue])) icon.frame=[pair[0] CGRectValue];
@@ -293,7 +298,23 @@ static void PaintRestrictedShelfHeading(CP26RestrictedCell *s, UITableViewCell *
         break;
     }
 }
-static void PaintRestrictedCell(UITableViewCell *cell) {
+// Reduce only the decorative square artwork in ordinary detail rows.
+// The full native cell, focus bounds and control geometry remain unchanged.
+static void PaintDetailArtwork(CP26RestrictedCell *s, UITableViewCell *cell) {
+    for (UIView *view in cell.contentView.subviews) {
+        if (![view isKindOfClass:UIImageView.class] || view.userInteractionEnabled || view.hidden || view.alpha<=.05 || !CGAffineTransformIsIdentity(view.transform)) continue;
+        UIImageView *art=(UIImageView *)view;
+        if (!art.image) continue;
+        NSArray *saved=[s.detailArtFrames objectForKey:art];
+        CGRect native=saved && CGRectEqualToRect(art.frame,[saved[1] CGRectValue]) ? [saved[0] CGRectValue] : art.frame;
+        if (native.size.width<38 || native.size.width>64 || fabs(native.size.width-native.size.height)>2 || native.origin.x>20 || native.origin.x<0) continue;
+        CGFloat side=MIN(native.size.width,34);
+        CGRect target=CGRectMake(native.origin.x,CGRectGetMidY(native)-side/2,side,side);
+        [s.detailArtFrames setObject:@[[NSValue valueWithCGRect:native],[NSValue valueWithCGRect:target]] forKey:art];
+        if (!CGRectEqualToRect(art.frame,target)) art.frame=target;
+    }
+}
+static void PaintRestrictedCell(UITableViewCell *cell, BOOL detail) {
     if (!RestrictedCellClass(cell) || cell.hidden) return;
     if (cell.highlighted || cell.selected || cell.focused) { RestoreRestrictedCell(cell); return; }
     CP26RestrictedCell *s=objc_getAssociatedObject(cell,&restrictedCellKey);
@@ -302,6 +323,7 @@ static void PaintRestrictedCell(UITableViewCell *cell) {
         s.labels=[NSMapTable weakToStrongObjectsMapTable];
         s.headingIcons=[NSMapTable weakToStrongObjectsMapTable];
         s.headingFrames=[NSMapTable weakToStrongObjectsMapTable];
+        s.detailArtFrames=[NSMapTable weakToStrongObjectsMapTable];
         objc_setAssociatedObject(cell,&restrictedCellKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     BOOL dark=cell.window.windowScene.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
@@ -312,7 +334,10 @@ static void PaintRestrictedCell(UITableViewCell *cell) {
     // changing the native layout, selection, item count or hit regions.
     UIColor *tint=assistant ? [ink colorWithAlphaComponent:.13] : UIColor.clearColor;
     if (imageRow) PaintRestrictedShelfHeading(s,cell);
-    if (!imageRow && !assistant) PaintRestrictedLabels(s,cell.contentView,0);
+    if (!imageRow && !assistant) {
+        PaintRestrictedLabels(s,cell.contentView,0);
+        if (detail && [NSStringFromClass(cell.class) isEqualToString:@"CPSTableCell"]) PaintDetailArtwork(s,cell);
+    }
     UIBackgroundConfiguration *bg=cell.backgroundConfiguration;
     if (s.appliedConfig && [bg isEqual:s.appliedConfig]) {
         if (![bg.backgroundColor isEqual:tint]) {
@@ -414,7 +439,10 @@ void CP26UpdateRestrictedBrowse(UITableView *table, BOOL enabled, BOOL home) {
     for (UITableViewCell *cell in visible) {
         if (!RestrictedCellClass(cell) || cell.hidden) continue;
         NSIndexPath *path=[table indexPathForCell:cell];
-        [s.cells addObject:cell]; PaintRestrictedCell(cell);
+        [s.cells addObject:cell];
+        id owner=table.delegate;
+        BOOL detail=[owner isKindOfClass:UIViewController.class] && CP26IsBrowseDetail((UIViewController *)owner);
+        PaintRestrictedCell(cell,detail);
         CP26RestrictedCell *paint=objc_getAssociatedObject(cell,&restrictedCellKey);
         if (paint.divider) paint.divider.hidden=path && path.section+1==table.numberOfSections &&
             path.row+1==[table numberOfRowsInSection:path.section];

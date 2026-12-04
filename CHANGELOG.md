@@ -1,3 +1,7 @@
+# CarPlay26 v0.2.113 — Native shortcut spacing and detail header continuity
+
+- Use exact, unique artwork-to-caption matches from the existing display-only parked cache for visible native shortcuts. Left-align artwork consistently, tighten the two-column visual spacing and first-shelf height while retaining native button sizes and hit-test fallback. Add window-aligned detail navigation background and reduce decorative detail artwork where safe. No changes to native list limits, actions or category counts. Device testing required.
+
 # CarPlay26 v0.2.112 — Native shortcut refinements and detail styling
 
 - Extend the native restricted appearance renderer to eligible pushed Spotify lists, including playlists and albums. Compact the visible shortcut faces while retaining the verified native button geometry, match available title metadata to visible artwork, and refine section headers. Preserve native actions, touch targets, content limits and parked rendering. No category filtering or restricted-content restoration. Device testing required.
