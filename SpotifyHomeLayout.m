@@ -1290,8 +1290,67 @@ UIView *CP26HomeHit(UITableView *table, CGPoint p, UIEvent *event, UIView *nativ
     return native;
 }
 
+// Manual snapshot only. Compare aggregate template and exposed table counts;
+// never enumerate hidden item contents, fetch additional content or alter limits.
+static void AppendHomeInventory(UIViewController *vc, NSMutableString *report,
+                                NSUInteger depth, NSUInteger *budget) {
+    if (!vc || !*budget || depth>12) return;
+    --*budget;
+    if (HomeTabs(vc) && CarWindow(vc.viewIfLoaded.window)) {
+        UITableView *table=NativeTable(vc);
+        if (table.window && !table.hidden) {
+            id<CP26ListHost> source=Host(table.dataSource);
+            BOOL known=[source respondsToSelector:@selector(isLimitingLists)];
+            CPListTemplate *template=List(vc);
+            NSArray<CPListSection *> *sections=template.sections;
+            NSInteger tableSections=table.numberOfSections;
+            NSUInteger templateRows=0, exposedRows=0;
+            for (CPListSection *section in sections) templateRows+=section.items.count;
+            for (NSInteger i=0;i<MIN(tableSections,256);i++) exposedRows+=[table numberOfRowsInSection:i];
+            [report appendFormat:@"HOME_INVENTORY limiting=%@ templateAvailable=%d templateSections=%lu templateRows=%lu tableSections=%ld exposedRows=%lu visibleCells=%lu tableCountCapped=%d\n",
+                known ? ([source isLimitingLists] ? @"yes" : @"no") : @"unknown",
+                template!=nil,(unsigned long)sections.count,(unsigned long)templateRows,
+                (long)tableSections,(unsigned long)exposedRows,(unsigned long)table.visibleCells.count,tableSections>256];
+            NSUInteger inspected=0, artworkRows=0, otherRows=0;
+            for (UITableViewCell *cell in table.visibleCells) {
+                if (inspected++>=20) break;
+                NSIndexPath *path=[table indexPathForCell:cell];
+                if (!path || cell.hidden) continue;
+                NSUInteger visibleButtons=0, enabledButtons=0;
+                for (UIControl *button in NativeButtons(cell)) {
+                    if (!button.hidden && button.alpha>.05 && button.window) {
+                        visibleButtons++;
+                        if (button.enabled && button.userInteractionEnabled) enabledButtons++;
+                    }
+                }
+                if (HostClass(cell,@"CPSImageRowCell")) artworkRows++; else otherRows++;
+                CP26HomeRow *custom=objc_getAssociatedObject(cell,&rowKey);
+                [report appendFormat:@"HOME_VISIBLE section=%ld row=%ld class=%@ height=%.1f nativeButtonsVisible=%lu nativeButtonsEnabled=%lu customAttached=%d\n",
+                    (long)path.section,(long)path.row,NSStringFromClass(cell.class),cell.bounds.size.height,
+                    (unsigned long)visibleButtons,(unsigned long)enabledButtons,custom && custom.superview==cell];
+            }
+            [report appendFormat:@"HOME_ROW_TYPES visibleArtworkRows=%lu visibleOtherRows=%lu inspected=%lu\n",
+                (unsigned long)artworkRows,(unsigned long)otherRows,(unsigned long)MIN(inspected,20)];
+        }
+    }
+    for (UIViewController *child in vc.childViewControllers) {
+        if (!*budget) break;
+        AppendHomeInventory(child,report,depth+1,budget);
+    }
+}
+
 void CP26HomeAppendReport(NSMutableString *report) {
     [report appendFormat:@"\nSPOTIFY_HOME_LAYOUT enabled=%d\n",CP26HomeEnabled];
+    NSUInteger budget=80;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class] ||
+            ![scene.session.role isEqualToString:@"UIWindowSceneSessionRoleCarPlay"]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (!budget) break;
+            if (!window.hidden) AppendHomeInventory(window.rootViewController,report,0,&budget);
+        }
+    }
+
     for (CP26HomeSession *s in sessions.allObjects) {
         if (!HomeTabs(s.home) || !CarWindow(s.table.window)) continue;
         [report appendFormat:@"HOME tableWidth=%.1f shelfDetails=%lu\n",s.table.bounds.size.width,

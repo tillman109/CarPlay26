@@ -1,3 +1,11 @@
+# CarPlay26 v0.2.107 — Adaptive scroll arrows and Home diagnostics
+
+- Style native Spotify scroll glyphs with adaptive neutral tint and subtle circular decoration in parked and restricted modes, retaining native control geometry and actions. Refine restricted shelf heading alignment and report visible artwork versus other rows. No restored or hidden restricted items, no list-limit changes. Device testing required.
+
+# CarPlay26 v0.2.106 — Home inventory and native shelf refinements
+
+- Add a bounded read-only comparison of selected Home template counts, exposed table rows and visible native artwork controls. Refine the native shelf heading width, alignment and decorative chevron without changing controls, row heights, item counts or restrictions. Restore label geometry on reuse. Device testing required.
+
 # CarPlay26 v0.2.105 — Compact wallpaper assets
 
 - Switch patterned wallpapers to native ImageIO WebP at quality 82, retain 2048/512 dimensions, use exact-color 1-bit palette PNG for solids, validate all files in CI with native Apple ImageIO, and reject stale packaged JPEGs. No Spotify, dock, Phone, Messages, driving restriction or wallpaper selection changes. Device testing required.
